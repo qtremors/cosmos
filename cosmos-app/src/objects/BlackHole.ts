@@ -76,7 +76,6 @@ export class BlackHole extends THREE.Group {
     private skySize = 1024;
     private skyStale = true;
     private toLocal = new THREE.Matrix4();
-    private cameraPosition = new THREE.Vector3();
 
     constructor() {
         super();
@@ -111,6 +110,13 @@ export class BlackHole extends THREE.Group {
         this.bubble.scale.setScalar(CONFIG.HORIZON_RADIUS);
         this.bubble.rotation.copy(CONFIG.TILT);
         this.bubble.renderOrder = 9991;
+        // Read at drawing time: a position from before the camera moved tears the edge of the lens.
+        this.bubble.onBeforeRender = (_renderer, _scene, camera) => {
+            const { uToWorld, uCamera } = material.uniforms;
+            uToWorld.value.setFromMatrix4(this.bubble.matrixWorld).multiplyScalar(1 / CONFIG.HORIZON_RADIUS);
+            uCamera.value.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(this.toLocal.copy(this.bubble.matrixWorld).invert());
+            material.uniformsNeedUpdate = true;
+        };
         this.add(this.bubble);
 
         const div = document.createElement('div');
@@ -147,7 +153,11 @@ export class BlackHole extends THREE.Group {
         }
         this.visible = false;
         this.getWorldPosition(this.skyCamera.position);
+        // Exposure is applied when the picture is used, and may be changing now.
+        const exposure = displayUniforms.uInverseExposure.value;
+        displayUniforms.uInverseExposure.value = 1;
         this.skyCamera.update(renderer, scene);
+        displayUniforms.uInverseExposure.value = exposure;
         this.visible = true;
     }
 
@@ -155,12 +165,7 @@ export class BlackHole extends THREE.Group {
         const uniforms = this.bubble.material.uniforms;
         uniforms.uTime.value = independentTime;
 
-        this.bubble.updateWorldMatrix(true, false);
-        uniforms.uToWorld.value.setFromMatrix4(this.bubble.matrixWorld).multiplyScalar(1 / CONFIG.HORIZON_RADIUS);
-        camera.getWorldPosition(this.cameraPosition);
-        uniforms.uCamera.value.copy(this.cameraPosition).applyMatrix4(this.toLocal.copy(this.bubble.matrixWorld).invert());
-
-        const distance = uniforms.uCamera.value.length() * CONFIG.HORIZON_RADIUS;
+        const distance = camera.position.distanceTo(this.position);
         this.label.element.style.opacity = String(Math.min(1, 800 / Math.max(distance, 1e-6)));
     }
 

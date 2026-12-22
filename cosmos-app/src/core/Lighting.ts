@@ -11,7 +11,7 @@ const sunlitExposure = (distanceSq: number) => distanceSq < (0.1 * UNITS_PER_AU)
 
 /** Meter the nearest astronomical body during flight, or the selected body in orbit. */
 export function sceneExposure(cameraPosition: THREE.Vector3, entities: EntityInfo[], locked: EntityInfo | null, showSolar: boolean, automatic: boolean): number {
-    if (!automatic || !showSolar) return 1;
+    if (!automatic || !showSolar || (locked && locked.system !== SystemId.SOLAR_SYSTEM)) return 1;
     if (locked?.system === SystemId.SOLAR_SYSTEM && !locked.isSystemProxy && locked.category !== EntityCategory.EASTER_EGG) {
         locked.mesh.getWorldPosition(position);
         return sunlitExposure(position.lengthSq());

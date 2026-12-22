@@ -14,8 +14,13 @@ it('moves the pair beyond the Solar region without changing their spacing, sizes
     const separation = blackHole.position.clone().sub(alienX.position);
     const camera = new THREE.PerspectiveCamera(45, 1, 0.001, 300000);
     camera.position.copy(alienX.position).addScaledVector(separation.clone().normalize(), -30);
-    blackHole.update(0, camera, 4);
     const bubble = blackHole.children.find(child => child instanceof THREE.Mesh) as THREE.Mesh<THREE.IcosahedronGeometry, THREE.ShaderMaterial>;
+    const draw = () => {
+        blackHole.update(0, camera, 4);
+        blackHole.updateMatrixWorld(true); camera.updateMatrixWorld(true);
+        bubble.onBeforeRender(null!, null!, camera, null!, null!, null!);
+    };
+    draw();
     const shaderCamera = bubble.material.uniforms.uCamera.value.clone();
     expect(shaderCamera.length() * blackHole.radius).toBeCloseTo(camera.position.distanceTo(blackHole.position), 6);
     const oldPosition = alienX.position.clone();
@@ -29,7 +34,7 @@ it('moves the pair beyond the Solar region without changing their spacing, sizes
     }
     expect(blackHole.position.clone().sub(alienX.position).distanceTo(separation)).toBeLessThan(1e-9);
     camera.position.add(alienX.position.clone().sub(oldPosition));
-    blackHole.update(0, camera, 4);
+    draw();
     expect(bubble.material.uniforms.uCamera.value.distanceTo(shaderCamera)).toBeLessThan(1e-9);
     // Alien X stays clear of the region of bent light.
     expect(separation.length()).toBeGreaterThan(bubble.material.uniforms.uBubble.value * blackHole.radius);

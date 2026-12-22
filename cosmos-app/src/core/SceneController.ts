@@ -11,7 +11,8 @@ import {
     createInputState,
     updateInputKey,
     pollGamepad,
-    applyInputToCamera
+    applyInputToCamera,
+    lockOffset,
 } from './InputHandler';
 import { EntityCategory, type EntityInfo } from './Entity';
 import { startAnimationLoop, disposeObject3D } from './SceneLifecycle';
@@ -19,6 +20,7 @@ import { SceneAssets, type AssetStatus } from './SceneAssets';
 import { QUALITY_PRESETS, type QualityLevel } from './Quality';
 import { simulationDistanceToKm, VISIBILITY } from './Simulation';
 import { projectRadarPoint } from './Radar';
+import { Journey, type Destination, type Obstacle } from './Journey';
 import { detailUniform } from './Detail';
 import { LabelOcclusion } from './LabelOcclusion';
 import { OpeningView } from './OpeningView';
@@ -119,10 +121,14 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
     cleanup.push(() => jet.dispose());
     let jetEnabled = false;
     let opening: OpeningView | null = null;
+    let journey: Journey | null = null;
+    let obstacles: Obstacle[] = [];
+    const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
     const setJetEnabled = (enabled: boolean) => {
         if (jetEnabled === enabled || !cameraRef.current) return;
         jetEnabled = enabled;
         opening?.leave();
+        journey = null;
         resetInput();
         if (enabled) {
             unlockCamera();
@@ -138,6 +144,13 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
     const { onAssets: setAssetStatus, onError: setSceneError, onEntities: setEntities,
         onSpeed: setCameraSpeed, onLockedInfo: setLockedInfo, onNearest: setNearestObject,
         onSystem: setCurrentSystem, onLock: setLockedEntity, onCloseRadar: closeRadar } = options;
+    /** Set off for a destination, or appear there at once when motion should be reduced. */
+    const depart = (camera: THREE.PerspectiveCamera, destination: Destination) => {
+        camera.up.set(0, 1, 0);
+        journey = new Journey(camera, destination, obstacles.filter(({ mesh }) => mesh.visible), renderer.toneMappingExposure);
+        if (!reducedMotion()) return;
+        journey.finish(); journey.update(0); journey = null;
+    };
     const lockOnTarget = (entity: EntityInfo) => {
         setJetEnabled(false);
         const { mesh, radius } = entity;
@@ -158,11 +171,8 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
             theta: Math.atan2(relative.x, relative.z),
             phi: Math.asin(THREE.MathUtils.clamp(relative.y / distance, -1, 1)),
         };
-        // Instant navigation avoids spending minutes approaching a millimetric target.
         const lock = lockRef.current;
-        camera.position.copy(targetPos).add(new THREE.Vector3(Math.cos(lock.phi) * Math.sin(lock.theta), Math.sin(lock.phi), Math.cos(lock.phi) * Math.cos(lock.theta)).multiplyScalar(lock.distance));
-        camera.up.set(0, 1, 0); camera.lookAt(targetPos);
-        camera.near = Math.max(1e-8, Math.min(1, radius * 0.02)); camera.updateProjectionMatrix();
+        depart(camera, { mesh, offset: out => lockOffset(lock, out) });
         lastCameraPos.current.copy(camera.position); setCameraSpeed(0);
         setLockedEntity(entity);
         closeRadar();
@@ -170,6 +180,7 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
     };
 
     const unlockCamera = () => {
+        journey = null;
         lockRef.current = null;
         setLockedEntity(null);
     };
@@ -179,6 +190,7 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
         if (lockRef.current?.mesh) {
             lockRef.current.isTop = !lockRef.current.isTop;
         } else {
+            journey = null;
             camera.position.set(0, 1000, 0);
             camera.lookAt(0, 0, 0);
             camera.rotation.z = 0;
@@ -196,7 +208,7 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
         unlockCamera();
         resetInput();
         statsElapsed = movedFor = 0;
-        camera.position.set(0, 500, 800); camera.lookAt(0, 0, 0);
+        depart(camera, { mesh: null, offset: out => out.set(0, 500, 800) });
         lastCameraPos.current.copy(camera.position);
         setCameraSpeed(0);
         closeRadar();
@@ -348,10 +360,16 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
         alienX, blackHole, cosmicEntity, renderWorld, entities,
     } = createWorld(scene, assets);
     scene.add(jet.scene);
-    const labelOcclusion = new LabelOcclusion(scene, entities.filter(entity => entity.system === SystemId.SOLAR_SYSTEM && !entity.isSystemProxy && entity.category !== EntityCategory.EASTER_EGG && 'radius' in entity.mesh)
-        .map(({ mesh }) => ({ mesh, radius: Number((mesh as THREE.Object3D & { radius: number }).radius) })));
+    const worlds = entities.filter(entity => entity.system === SystemId.SOLAR_SYSTEM && !entity.isSystemProxy && entity.category !== EntityCategory.EASTER_EGG && 'radius' in entity.mesh)
+        .map(({ mesh }) => ({ mesh, radius: Number((mesh as THREE.Object3D & { radius: number }).radius) }));
+    const labelOcclusion = new LabelOcclusion(scene, worlds);
+    obstacles = entities.filter(entity => !entity.isSystemProxy).map(({ mesh, radius }) => {
+        const world = worlds.find(entry => entry.mesh === mesh);
+        // Belts are mostly empty, and the radii of fictional places are viewing distances.
+        return world ? { ...world, solid: true } : { mesh, radius, solid: false };
+    });
     earth.update(simTime, camera);
-    opening = new OpeningView(camera, earth, earth.radius, window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false);
+    opening = new OpeningView(camera, earth, earth.radius, reducedMotion());
     cleanup.push(() => { quantumania.dispose(); cosmicEntity.dispose(); blackHole.dispose(); sky.dispose(); });
     entitiesRef.current = entities;
     SystemManager.getInstance().updateCurrentSystem(camera.position);
@@ -392,6 +410,8 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
             renderer.domElement.setPointerCapture(e.pointerId);
             isDragging.current = true;
             opening?.hold();
+            // Dragging steers an arrival at a world; the overview has nothing to steer.
+            if (!lockRef.current) journey?.finish();
             lastMouse.current = { x: e.clientX, y: e.clientY };
         }
     };
@@ -445,6 +465,7 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
     let appliedQuality: QualityLevel | null = null;
     const targetPosition = new THREE.Vector3();
     const referencePosition = new THREE.Vector3();
+    const referenceRotation = new THREE.Quaternion();
     const radarVector = new THREE.Vector3();
     const inverseRotation = new THREE.Quaternion();
     lastCameraPos.current.copy(camera.position);
@@ -514,7 +535,7 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
 
         // Toggle Solar System (3D Objects vs Beacon)
         solarObjects.forEach(obj => obj.visible = showSolarSystem);
-        orbitPaths.forEach(p => { p.update(time); p.visible = showSolarSystem && showOrbitsRef.current; });
+        orbitPaths.forEach(p => { p.update(time, camera.position); p.visible = showSolarSystem && showOrbitsRef.current; });
 
         solarBeacon.update(camera.position);
 
@@ -609,6 +630,7 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
         camera.near = Math.max(1e-8, Math.min(1, clearance * 0.01)); camera.updateProjectionMatrix();
         const pad = pollGamepad();
         if (jetEnabled) jet.update(camera, delta, inputRef.current, mouseDelta.current, zoomVelocity, pad, flightSpeed);
+        if (journey) { referencePosition.copy(camera.position); referenceRotation.copy(camera.quaternion); }
         const isMoving = !jetEnabled && applyInputToCamera(
             camera,
             inputRef.current,
@@ -620,12 +642,21 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
         );
 
         if (isMoving) opening?.leave();
+        if (journey && isMoving) {
+            // Taking the controls ends the journey where it is.
+            camera.position.copy(referencePosition); camera.quaternion.copy(referenceRotation);
+            journey = null;
+        }
+        journey?.update(Math.min(wallDelta, 0.25));
         // Auto-Unlock on Move
         if (isMoving && lockRef.current) {
             unlockCamera();
         }
 
         renderer.toneMappingExposure = sceneExposure(camera.position, entitiesRef.current, lockedEntity ?? null, showSolarSystem, autoExposureRef.current);
+        // Adjust to the light of the next world on the way, not all at once.
+        if (journey) renderer.toneMappingExposure = journey.exposure * (renderer.toneMappingExposure / journey.exposure) ** journey.progress;
+        if (journey?.done) journey = null;
         // Keep the visibility aid stable as exposure compensates for weaker sunlight.
         const fill = darkSideFillRef.current / renderer.toneMappingExposure;
         renderWorld.fill.intensity = fill;

@@ -1,5 +1,6 @@
+import { displayUniforms, setDisplayExposure } from '../core/DisplayReferred';
 import * as THREE from 'three';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { BlackHole } from '../objects/BlackHole';
 import { QUALITY_PRESETS } from '../core/Quality';
 import { disposeObject3D } from '../core/SceneLifecycle';
@@ -53,4 +54,25 @@ it('has the physical horizon of Sagittarius A* and frames the whole disk on arri
     expect(halfHeight * 16 / 9).toBeGreaterThan(hole.radius * 14);
     expect(hole.getViewDirection().length()).toBeCloseTo(1, 10);
     disposeObject3D(hole);
+});
+
+it('photographs its sky at neutral exposure, whatever the exposure is at that moment', () => {
+    const hole = new BlackHole(), seen: number[] = [];
+    const update = vi.spyOn(THREE.CubeCamera.prototype, 'update').mockImplementation(() => { seen.push(displayUniforms.uInverseExposure.value); });
+    setDisplayExposure(4, true);
+    hole.captureSky({} as THREE.WebGLRenderer, new THREE.Scene(), new THREE.PerspectiveCamera());
+    expect(seen).toEqual([1]);
+    expect(displayUniforms.uInverseExposure.value).toBe(0.25);
+    setDisplayExposure(1, false); update.mockRestore(); hole.dispose();
+});
+
+it('bends light around where the camera is when it is drawn', () => {
+    const hole = new BlackHole(), camera = new THREE.PerspectiveCamera(), bubble = bubbleOf(hole);
+    camera.position.copy(hole.position).add(new THREE.Vector3(0, 0, 100 * hole.radius));
+    hole.update(0, camera, 0);
+    camera.position.copy(hole.position).add(new THREE.Vector3(0, 0, 50 * hole.radius));
+    camera.updateMatrixWorld(); hole.updateMatrixWorld(true);
+    bubble.onBeforeRender(null!, null!, camera, null!, null!, null!);
+    expect(bubble.material.uniforms.uCamera.value.length()).toBeCloseTo(50, 3);
+    hole.dispose();
 });

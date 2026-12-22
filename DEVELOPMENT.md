@@ -79,6 +79,7 @@ React owns interface state. Three.js owns the scene graph, animation loop, input
 | Module | Responsibility |
 |---|---|
 | `App.tsx` | Load the runtime asynchronously, pass settings/callbacks, and dispose it on unmount |
+| `OpeningView.ts` / `Journey.ts` | Move the camera through the opening sunrise and between destinations |
 | `SceneController.ts` | Own the renderer, input listeners, clocks, camera, and runtime lifecycle |
 | `World.ts` | Construct objects and register navigation entities |
 | `SystemRenderer.ts` | Render independently lit Solar, Quantumania, interstellar, and Arishem scenes |

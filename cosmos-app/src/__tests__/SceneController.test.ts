@@ -56,6 +56,49 @@ it('keeps nearest distance available while locked on an object', async () => {
     expect(options.onNearest).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'Earth', distance: expect.any(Number) }));
 });
 
+async function startLocked(label: string) {
+    controller = createSceneController(mount, { ...options, paused: true }); await Promise.resolve(); step();
+    const start = probe.camera!.position.clone();
+    const world = vi.mocked(options.onEntities).mock.lastCall![0].find(entity => entity.label === label)!;
+    controller.lock(world);
+    return { start, world, gap: () => probe.camera!.position.distanceTo(world.mesh.getWorldPosition(new THREE.Vector3())) / world.radius };
+}
+
+it('flies to a selected world instead of cutting to it, and can be steered on the way', async () => {
+    const { start, gap } = await startLocked('Mars');
+    step();
+    expect(probe.camera!.position.distanceTo(start)).toBeLessThan(0.001);
+    expect(gap()).toBeGreaterThan(1000);
+    const canvas = mount.querySelector('canvas')!;
+    canvas.setPointerCapture = vi.fn();
+    const pointer = (type: string, clientX: number) => canvas.dispatchEvent(Object.assign(new MouseEvent(type, { clientX, button: 0, bubbles: true }), { pointerId: 1, isPrimary: true }));
+    pointer('pointerdown', 0); pointer('pointermove', 100); pointer('pointerup', 100);
+    // The route is direct, whatever else the scene contains.
+    const last = probe.camera!.position.clone(); let travelled = 0;
+    for (let i = 0; i < 400; i++) { step(); travelled += last.distanceTo(probe.camera!.position); last.copy(probe.camera!.position); }
+    expect(travelled).toBeLessThan(start.distanceTo(probe.camera!.position) * 1.01);
+    expect(gap()).toBeCloseTo(3, 1);
+    expect(options.onLock).toHaveBeenLastCalledWith(expect.objectContaining({ label: 'Mars' }));
+});
+
+it('hands over in mid-flight when a movement key is pressed', async () => {
+    const { start, gap } = await startLocked('Mars');
+    for (let i = 0; i < 150; i++) step();
+    const before = probe.camera!.position.clone();
+    expect(before.distanceTo(start)).toBeGreaterThan(0.1);
+    controller!.key('KeyS', true); step(); controller!.key('KeyS', false);
+    expect(options.onLock).toHaveBeenLastCalledWith(null);
+    expect(probe.camera!.position.distanceTo(before)).toBeLessThan(1e-6);
+    for (let i = 0; i < 300; i++) step();
+    expect(gap()).toBeGreaterThan(100);
+});
+
+it('arrives at once when motion should be reduced', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    const { gap } = await startLocked('Mars');
+    expect(gap()).toBeCloseTo(3, 6);
+});
+
 it('holds distance steady with paused objects and a stopped turning jet, but updates it as objects orbit', () => {
     controller = createSceneController(mount, { ...options, paused: true, jetEnabled: true });
     for (let i = 0; i < 20; i++) step();

@@ -268,10 +268,16 @@ test('accelerated ephemeris keeps the camera close to Earth and viewing aids can
     await expect.poll(async () => (await read()).lockedTargetPosition).not.toBeNull();
     const first = await read();
     await expect.poll(async () => (await read()).simulationTime).toBeGreaterThan(first.simulationTime + 86400);
-    const data = await read();
-    const distanceKm = Math.hypot(...data.cameraPosition.map((value: number, index: number) => value - data.lockedTargetPosition[index])) * 149597870.7 / 200;
-    expect(distanceKm).toBeGreaterThan(18000);
-    expect(distanceKm).toBeLessThan(21000);
+    const distanceKm = async () => {
+        const data = await read();
+        return Math.hypot(...data.cameraPosition.map((value: number, index: number) => value - data.lockedTargetPosition[index])) * 149597870.7 / 200;
+    };
+    // The journey there ends beside Earth, which the camera then follows.
+    await expect.poll(async () => Math.abs(await distanceKm() - 19100)).toBeLessThan(500);
+    const arrived = await read();
+    await expect.poll(async () => (await read()).simulationTime).toBeGreaterThan(arrived.simulationTime + 86400);
+    expect(await distanceKm()).toBeGreaterThan(18000);
+    expect(await distanceKm()).toBeLessThan(21000);
     await page.getByRole('button', { name: 'Explore objects and settings' }).click();
     await page.getByRole('button', { name: 'Automatic exposure', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Automatic exposure', exact: true })).toHaveAttribute('aria-pressed', 'false');
@@ -303,4 +309,26 @@ test('Arishem remains discoverable by default and loads its actual model system 
     expect(models.some(url => url.endsWith('/Cube.glb'))).toBe(false);
     await expect(page.getByRole('button', { name: 'Retry loading' })).toHaveCount(0);
     expect(errors).toEqual([]);
+});
+
+test('selecting a world flies there, and reduced motion skips the flight', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('cosmos-quality', 'low'));
+    const gap = async () => {
+        const data = JSON.parse((await page.locator('[data-performance]').textContent())!);
+        if (!data.lockedTargetPosition) return Infinity;
+        return Math.hypot(...data.cameraPosition.map((value: number, index: number) => value - data.lockedTargetPosition[index])) * 149597870.7 / 200;
+    };
+    const visitMars = async () => {
+        await page.goto('/?profile=1');
+        await page.getByRole('button', { name: 'Explore objects and settings' }).click();
+        await page.getByRole('button', { name: 'Mars', exact: true }).click();
+        await expect(page.locator('.stats-hud-title')).toHaveText('Locked: Mars');
+        await expect.poll(gap).not.toBe(Infinity);
+    };
+    await visitMars();
+    expect(await gap()).toBeGreaterThan(1_000_000);
+    await expect.poll(gap).toBeLessThan(10_500);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await visitMars();
+    expect(await gap()).toBeLessThan(10_500);
 });

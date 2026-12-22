@@ -42,6 +42,12 @@ it('excludes hidden, fictional, proxy and nonphysical targets from flight meteri
     expect(sceneExposure(ignored[0].mesh.position, [earth, ...ignored], null, true, true)).toBe(1);
 });
 
+it('does not meter a distant planet on the way to an interstellar target', () => {
+    const planet = body(30), target = body(40);
+    target.system = SystemId.INTERSTELLAR;
+    expect(sceneExposure(planet.mesh.position, [planet], target, true, true)).toBe(1);
+});
+
 it('leaves exposure neutral outside the Solar pass or when disabled', () => {
     const planet = body(30);
     expect(sceneExposure(planet.mesh.position, [planet], planet, false, true)).toBe(1);

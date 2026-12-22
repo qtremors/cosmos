@@ -19,6 +19,9 @@
 - Add scattering atmospheres to Earth, Mars, Venus, Titan and Pluto; light and shadow planetary rings, with Saturn’s taken from observations; add craters to unmapped moons.
 - Arrive at worlds over their sunlit side, and stop overexposing Mercury and Venus.
 - Open on a sunrise over Earth instead of an empty overview; Home still shows the whole system.
+- Fly between destinations instead of cutting to them. Drag to steer the arrival, or press a movement key to take over; reduced-motion settings skip the flight.
+- Soften orbit lines seen from within their own plane, and keep the black hole's lensed sky as bright as the sky around it.
+- Reduce shading work, most of all on Low quality.
 - Hide labels behind worlds, let more of the view through the panels, and start with telemetry collapsed on phones.
 - Size the black hole as Sagittarius A* and arrive at a low angle that keeps the whole disk in view.
 
