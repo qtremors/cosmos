@@ -1,107 +1,77 @@
 import * as THREE from 'three';
-import { SceneAssets } from '../../core/SceneAssets';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { noiseFunctions } from '../../materials/Noise';
+import { displayUniforms } from '../../core/DisplayReferred';
 import { bodyOrientation } from '../../core/Ephemeris';
 import { Cosmos } from '../../core/SDK';
+import { noiseFunctions } from '../../materials/Noise';
 
 import surfaceVertexShader from '../../shaders/sun/surface.vert.glsl?raw';
-import surfaceFragmentShaderRaw from '../../shaders/sun/surface.frag.glsl?raw';
+import surfaceFragmentShader from '../../shaders/sun/surface.frag.glsl?raw';
 import coronaVertexShader from '../../shaders/sun/corona.vert.glsl?raw';
-import coronaFragmentShaderRaw from '../../shaders/sun/corona.frag.glsl?raw';
-import glareVertexShader from '../../shaders/sun/glare.vert.glsl?raw';
-import glareFragmentShader from '../../shaders/sun/glare.frag.glsl?raw';
+import coronaFragmentShader from '../../shaders/sun/corona.frag.glsl?raw';
 
-const surfaceFragmentShader = surfaceFragmentShaderRaw.replace('// NOISE_FUNCTIONS_PLACEHOLDER', noiseFunctions);
-const coronaFragmentShader = coronaFragmentShaderRaw.replace('// NOISE_FUNCTIONS_PLACEHOLDER', noiseFunctions);
-
-
+const withNoise = (shader: string) => shader.replace('// NOISE_FUNCTIONS_PLACEHOLDER', noiseFunctions);
+/** Reach of the corona and distant glare, in solar radii. */
+const CORONA_EXTENT = 8;
+/** Brightness once the Sun is too far away to show surface detail. */
+const FAR_RADIANCE = 30;
 
 export class Sun extends THREE.Group {
+    public readonly radius: number;
+
+    private surface: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
+    private corona: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
+    private label: CSS2DObject;
     private worldPosition = new THREE.Vector3();
-  public readonly radius: number;
 
-  private surface: THREE.Mesh;
-  private corona: THREE.Mesh;
-  private glare: THREE.Mesh;
-  private label: CSS2DObject;
+    constructor(radius: number = Cosmos.UNITS.SOLAR_RADIUS) {
+        super();
+        this.radius = radius;
 
-  private sunMat: THREE.ShaderMaterial;
-  private coronaMat: THREE.ShaderMaterial;
-  private glareMat: THREE.ShaderMaterial;
+        this.surface = new THREE.Mesh(new THREE.SphereGeometry(radius, 128, 64), new THREE.ShaderMaterial({
+            vertexShader: surfaceVertexShader,
+            fragmentShader: withNoise(surfaceFragmentShader),
+            uniforms: { uTime: { value: 0 }, uRadiance: { value: 1 }, uInverseExposure: displayUniforms.uInverseExposure },
+        }));
+        this.add(this.surface);
 
-  constructor(radius: number = Cosmos.UNITS.SOLAR_RADIUS, assets = new SceneAssets()) {
-    super();
-    this.radius = radius;
+        this.corona = new THREE.Mesh(new THREE.PlaneGeometry(CORONA_EXTENT * 2, CORONA_EXTENT * 2), new THREE.ShaderMaterial({
+            vertexShader: coronaVertexShader,
+            fragmentShader: withNoise(coronaFragmentShader),
+            uniforms: {
+                uTime: { value: 0 }, uLimb: { value: 1 }, uFar: { value: 0 }, uExtent: { value: CORONA_EXTENT },
+                uInverseExposure: displayUniforms.uInverseExposure,
+            },
+            transparent: true,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+        }));
+        this.corona.scale.setScalar(radius);
+        this.corona.renderOrder = 10;
+        this.add(this.corona);
 
-    const loader = assets;
-    const sunTexture = loader.loadTexture('/textures/2k_sun.jpg');
+        const div = document.createElement('div');
+        div.className = 'label';
+        div.textContent = 'Sun';
+        this.label = new CSS2DObject(div);
+        this.label.position.set(0, radius * Cosmos.LABELS.HEIGHT_MULTIPLIER, 0);
+        this.add(this.label);
+    }
 
-    const sunGeo = new THREE.SphereGeometry(radius, 48, 32);
-    this.sunMat = new THREE.ShaderMaterial({
-      uniforms: {
-        uTime: { value: 0 },
-        uTexture: { value: sunTexture },
-      },
-      vertexShader: surfaceVertexShader,
-      fragmentShader: surfaceFragmentShader,
-      depthWrite: true,
-      depthTest: true,
-    });
-    this.surface = new THREE.Mesh(sunGeo, this.sunMat);
-    this.surface.renderOrder = 0;
-    this.add(this.surface);
+    update(time: number, camera: THREE.Camera, effectTime: number): void {
+        this.surface.quaternion.copy(bodyOrientation('Sun', time));
+        const surface = this.surface.material.uniforms, corona = this.corona.material.uniforms;
+        surface.uTime.value = corona.uTime.value = effectTime;
 
-    const coronaGeo = new THREE.SphereGeometry(radius * 1.06, 48, 32);
-    this.coronaMat = new THREE.ShaderMaterial({
-      uniforms: { uTime: { value: 0 } },
-      vertexShader: coronaVertexShader,
-      fragmentShader: coronaFragmentShader,
-      transparent: true,
-      side: THREE.FrontSide,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-    this.corona = new THREE.Mesh(coronaGeo, this.coronaMat);
-    this.corona.renderOrder = 10;
-    this.add(this.corona);
+        const distance = camera.position.distanceTo(this.getWorldPosition(this.worldPosition));
+        const far = Cosmos.getAdaptiveGlareOpacity(distance, this.radius);
+        surface.uRadiance.value = FAR_RADIANCE ** far;
+        corona.uFar.value = far;
+        // A sphere's visible edge lies outside its radius on the plane through its centre.
+        const ratio = Math.min(0.99, this.radius / Math.max(distance, 1e-9));
+        corona.uLimb.value = 1 / Math.sqrt(1 - ratio * ratio);
+        this.corona.lookAt(camera.position);
 
-    const glareGeo = new THREE.PlaneGeometry(radius * 8, radius * 8);
-    this.glareMat = new THREE.ShaderMaterial({
-      uniforms: { uOpacity: { value: 1.0 } },
-      vertexShader: glareVertexShader,
-      fragmentShader: glareFragmentShader,
-      transparent: true,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      depthTest: true,
-    });
-    this.glare = new THREE.Mesh(glareGeo, this.glareMat);
-    this.glare.renderOrder = 20;
-    this.add(this.glare);
-
-    const div = document.createElement('div');
-    div.className = 'label';
-    div.textContent = 'Sun';
-    this.label = new CSS2DObject(div);
-    this.label.position.set(0, radius * Cosmos.LABELS.HEIGHT_MULTIPLIER, 0);
-    this.add(this.label);
-  }
-
-  update(time: number, camera: THREE.Camera, effectTime: number): void {
-    this.surface.quaternion.copy(bodyOrientation('Sun', time));
-    this.corona.quaternion.copy(this.surface.quaternion);
-
-    this.sunMat.uniforms.uTime.value = effectTime;
-    this.coronaMat.uniforms.uTime.value = effectTime;
-
-    this.glare.lookAt(camera.position);
-
-    const dist = camera.position.distanceTo(this.getWorldPosition(this.worldPosition));
-    const opacity = Cosmos.getAdaptiveGlareOpacity(dist, this.radius);
-    this.glareMat.uniforms.uOpacity.value = opacity;
-
-    const labelOpacity = Cosmos.getLabelOpacity(dist, this.radius);
-    this.label.element.style.opacity = String(labelOpacity);
-  }
+        this.label.element.style.opacity = String(Cosmos.getLabelOpacity(distance, this.radius));
+    }
 }

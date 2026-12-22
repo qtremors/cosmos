@@ -17,7 +17,8 @@ export function JetControls({ enabled, status, onToggle }: Props) {
         {enabled && <div className="jet-controls-content" id="jet-settings-content" hidden={collapsed}>
             <p className="setting-description jet-flight-hint">20 m jet · Shift adds speed · Release holds speed</p>
             <p className="setting-description">W thrust · A/D bank and turn<br />R/F or ↑/↓ pitch · ←/→ yaw · Q/E roll<br />Tap Shift to add speed; hold to keep accelerating.<br />S slows to normal cruise; release and press S again to brake.<br />Drag to steer · Scroll throttle · J or Esc exit<br />Normal cruise is 100 km/s, slower near surfaces.</p>
-            {status === 'loading' && <p role="status">Loading jet…</p>}
+            {/* Idle here means that the 3D view itself is still starting. */}
+            {(status === 'idle' || status === 'loading') && <p role="status">Loading jet…</p>}
             {status === 'failed' && <p role="status">Jet unavailable. Use Retry loading to try again.</p>}
         </div>}
     </section>;

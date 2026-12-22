@@ -10,7 +10,8 @@ import milkyWayShader from '../shaders/sky/milkyway.frag.glsl?raw';
 import backdropShader from '../shaders/sky/backdrop.frag.glsl?raw';
 
 const STAR_BYTES = 8;
-const FACE_SIZE = 1024;
+/** Galactic latitude, in degrees, beyond which the Milky Way's light has faded out. */
+const BAND_LATITUDE = 29;
 // J2000 galactic centre and north pole in the renderer's ecliptic axes.
 export const GALACTIC_CENTRE = fromEquatorial(266.40500, -28.93617);
 const GALACTIC_POLE = fromEquatorial(192.85948, 27.12825);
@@ -53,13 +54,25 @@ export function readStars(buffer: ArrayBuffer): THREE.BufferGeometry {
     return geometry;
 }
 
+/** The strip of sky holding the Milky Way: covering only that saves filling every pixel. */
+function createBand(): THREE.BufferGeometry {
+    const latitude = THREE.MathUtils.degToRad(BAND_LATITUDE);
+    const band = new THREE.SphereGeometry(1, 48, 6, 0, Math.PI * 2, Math.PI / 2 - latitude, latitude * 2);
+    return band.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), GALACTIC_POLE));
+}
+
+interface Bake { scene: THREE.Scene; box: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>; camera: THREE.CubeCamera; face: number }
+
 /** The real sky seen from the Solar System: catalogued stars over the measured glow of the Milky Way. */
 export class Sky extends THREE.Group {
     readonly stars: THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>;
-    private backdrop: THREE.Mesh<THREE.BoxGeometry, THREE.ShaderMaterial>;
+    private backdrop: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
     private brightness: THREE.Texture;
-    private milkyWay: THREE.WebGLCubeRenderTarget | null = null;
+    private milkyWay: THREE.WebGLRenderTarget | null = null;
     private bakedImage: unknown = null;
+    private bakedSize = 0;
+    private faceSize = 1024;
+    private bake: Bake | null = null;
     private changed = false;
     private starCount = Infinity;
 
@@ -68,7 +81,7 @@ export class Sky extends THREE.Group {
         this.brightness = assets.loadTexture('/sky/milky-way.png', THREE.NoColorSpace);
         this.brightness.wrapS = THREE.RepeatWrapping;
 
-        this.backdrop = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), new THREE.ShaderMaterial({
+        this.backdrop = new THREE.Mesh(createBand(), new THREE.ShaderMaterial({
             vertexShader: directionVertexShader, fragmentShader: backdropShader,
             uniforms: { uMilkyWay: { value: null }, uInverseExposure: displayUniforms.uInverseExposure },
             side: THREE.BackSide, depthTest: false, depthWrite: false,
@@ -101,26 +114,31 @@ export class Sky extends THREE.Group {
         this.changed = true;
     }
 
+    /** Resolution of each face of the Milky Way map. A change is baked over the next few frames. */
+    setFaceSize(size: number): void { this.faceSize = size; }
+
     /** Prepare anything that has finished loading. Returns whether the sky looks different now. */
     prepare(renderer: THREE.WebGLRenderer): boolean {
         this.stars.material.uniforms.uPixelRatio.value = renderer.getPixelRatio();
         const image = this.brightness.image as unknown;
-        if (image && image !== this.bakedImage) {
+        if (image && (image !== this.bakedImage || this.faceSize !== this.bakedSize)) {
             this.bakedImage = image;
-            this.bake(renderer);
-            this.changed = true;
+            this.bakedSize = this.faceSize;
+            this.cancelBake();
+            this.bake = this.startBake();
         }
+        if (this.bake) this.bakeFace(renderer, this.bake);
         const changed = this.changed;
         this.changed = false;
         return changed;
     }
 
-    /** Draw the detailed Milky Way once; every later frame is a single texture lookup. */
-    private bake(renderer: THREE.WebGLRenderer): void {
-        this.milkyWay ??= new THREE.WebGLCubeRenderTarget(FACE_SIZE, { type: THREE.HalfFloatType, depthBuffer: false });
+    /** Detail the Milky Way once, so that every later frame is a single texture lookup. */
+    private startBake(): Bake {
+        const target = new THREE.WebGLCubeRenderTarget(this.faceSize, { type: THREE.HalfFloatType, depthBuffer: false });
         const side = new THREE.Vector3().crossVectors(GALACTIC_POLE, GALACTIC_CENTRE);
         const c = GALACTIC_CENTRE, p = GALACTIC_POLE;
-        const material = new THREE.ShaderMaterial({
+        const box = new THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>(new THREE.BoxGeometry(2, 2, 2), new THREE.ShaderMaterial({
             vertexShader: directionVertexShader,
             fragmentShader: milkyWayShader.replace('// NOISE_FUNCTIONS_PLACEHOLDER', noiseFunctions),
             uniforms: {
@@ -128,18 +146,46 @@ export class Sky extends THREE.Group {
                 uToGalactic: { value: new THREE.Matrix3().set(c.x, c.y, c.z, side.x, side.y, side.z, p.x, p.y, p.z) },
             },
             side: THREE.BackSide, depthTest: false, depthWrite: false,
-        });
-        const box = new THREE.Mesh(this.backdrop.geometry, material);
+        }));
         box.frustumCulled = false;
         const scene = new THREE.Scene();
         scene.add(box);
-        new THREE.CubeCamera(0.1, 10, this.milkyWay).update(renderer, scene);
-        material.dispose();
-        this.backdrop.material.uniforms.uMilkyWay.value = this.milkyWay.texture;
+        const camera = new THREE.CubeCamera(0.1, 10, target);
+        camera.coordinateSystem = THREE.WebGLCoordinateSystem;
+        camera.updateCoordinateSystem();
+        camera.updateMatrixWorld(true);
+        return { scene, box, camera, face: 0 };
+    }
+
+    /** One cube face per frame, so that slow graphics hardware does not stall. */
+    private bakeFace(renderer: THREE.WebGLRenderer, bake: Bake): void {
+        const target = bake.camera.renderTarget;
+        renderer.setRenderTarget(target, bake.face);
+        renderer.render(bake.scene, bake.camera.children[bake.face] as THREE.PerspectiveCamera);
+        renderer.setRenderTarget(null);
+        if (++bake.face < 6) return;
+        this.milkyWay?.dispose();
+        this.milkyWay = target;
+        this.backdrop.material.uniforms.uMilkyWay.value = target.texture;
         this.backdrop.visible = true;
+        this.changed = true;
+        this.releaseBake(bake);
+    }
+
+    private releaseBake(bake: Bake): void {
+        bake.box.geometry.dispose();
+        bake.box.material.dispose();
+        this.bake = null;
+    }
+
+    private cancelBake(): void {
+        if (!this.bake) return;
+        this.bake.camera.renderTarget.dispose();
+        this.releaseBake(this.bake);
     }
 
     dispose(): void {
+        this.cancelBake();
         this.milkyWay?.dispose();
         this.milkyWay = null;
     }

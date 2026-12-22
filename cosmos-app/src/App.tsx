@@ -2,7 +2,7 @@ import { PerformancePanel } from './components/PerformancePanel';
 import type { PerformanceSnapshot } from './core/Performance';
 import { TouchControls } from './components/TouchControls';
 import { ObjectInfo } from './components/ObjectInfo';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { SettingsPanel } from './components/SettingsPanel';
 import { RadarObjectList } from './components/RadarObjectList';
 import type { EntityInfo } from './core/Entity';
@@ -96,7 +96,8 @@ export default function App() {
             controllerRef.current = null;
         };
     }, [closeRadar]);
-    useEffect(() => {
+    // Apply with the interface update: entering the jet clears held keys, so a delay could drop a new one.
+    useLayoutEffect(() => {
         const settings = { quality, showLabels, timeScale, paused: isPaused, darkSideFill, diagnostics, epoch, showOrbits, fiction, autoExposure, jetEnabled };
         settingsRef.current = settings;
         controllerRef.current?.configure(settings);

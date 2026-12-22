@@ -38,6 +38,7 @@ void main() {
     // Scattered star-forming regions.
     float nebulae = smoothstep(0.42, 0.75, fbm(g * 16.0 + 90.0, 4)) * plane * smoothstep(0.05, 0.3, light);
     color += vec3(0.10, 0.018, 0.035) * nebulae;
-    color += vec3(0.0009, 0.0010, 0.0014);
+    // Reach black before the edge of the strip that is drawn.
+    color *= 1.0 - smoothstep(0.38, 0.50, abs(latitude));
     gl_FragColor = vec4(color, 1.0);
 }

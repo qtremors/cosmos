@@ -54,7 +54,7 @@ export function createWorld(scene: THREE.Scene, assets: SceneAssets) {
     // =====================================================================
 
     // 1. SOLAR SYSTEM (Layer 1)
-    const sun = new Sun(Cosmos.UNITS.SOLAR_RADIUS, assets);
+    const sun = new Sun(Cosmos.UNITS.SOLAR_RADIUS);
     sun.layers.set(1);
     scene.add(sun);
 

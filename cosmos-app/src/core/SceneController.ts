@@ -185,7 +185,7 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
         setJetEnabled(false);
         unlockCamera();
         resetInput();
-        statsElapsed = 0;
+        statsElapsed = movedFor = 0;
         camera.position.set(0, 500, 800); camera.lookAt(0, 0, 0);
         lastCameraPos.current.copy(camera.position);
         setCameraSpeed(0);
@@ -430,6 +430,7 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
 
     let elapsedTime = 0;
     let statsElapsed = 0;
+    let movedFor = 0; // The clock that moves the camera, so a steady speed reads steadily.
     let appliedQuality: QualityLevel | null = null;
     const targetPosition = new THREE.Vector3();
     const referencePosition = new THREE.Vector3();
@@ -459,6 +460,7 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
         const animationDelta = isPausedRef.current ? 0 : delta;
         elapsedTime += animationDelta;
         statsElapsed += wallDelta;
+        movedFor += delta;
         if (appliedQuality !== qualityRef.current) {
             appliedQuality = qualityRef.current;
             const preset = QUALITY_PRESETS[appliedQuality];
@@ -476,6 +478,7 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
             belt.setCount(preset.asteroids);
             kuiperBelt.setCount(Math.round(preset.asteroids / 4));
             sky.setCount(preset.stars);
+            sky.setFaceSize(preset.skySize);
             blackHole.setRaySteps(preset.raySteps);
         }
 
@@ -632,8 +635,8 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
         // STATS HUD UPDATE (throttled to avoid excessive re-renders)
         if (statsElapsed >= 1 / 6) {
             options.onDate(new Date(simTime * 1000).toISOString());
-            const speedKmS = jetEnabled ? jet.speedKmS : simulationDistanceToKm(camera.position.distanceTo(lastCameraPos.current)) / statsElapsed;
-            statsElapsed = 0;
+            const speedKmS = jetEnabled ? jet.speedKmS : simulationDistanceToKm(camera.position.distanceTo(lastCameraPos.current)) / Math.max(movedFor, 1e-6);
+            statsElapsed = movedFor = 0;
             lastCameraPos.current.copy(camera.position);
             setCameraSpeed(jetEnabled ? Number(speedKmS.toFixed(2)) : Math.round(speedKmS));
             if (jetEnabled) options.onJetFlight?.({ throttle: jet.throttle, boosting: jet.boosting });
