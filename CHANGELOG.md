@@ -22,6 +22,7 @@
 - Fly between destinations instead of cutting to them. Drag to steer the arrival, or press a movement key to take over; reduced-motion settings skip the flight.
 - Soften orbit lines seen from within their own plane, and keep the black hole's lensed sky as bright as the sky around it.
 - Reduce shading work, most of all on Low quality.
+- Draw ring gaps and ringlets as clean lines from any angle.
 - Hide labels behind worlds, let more of the view through the panels, and start with telemetry collapsed on phones.
 - Size the black hole as Sagittarius A* and arrive at a low angle that keeps the whole disk in view.
 

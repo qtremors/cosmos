@@ -12,12 +12,24 @@ uniform sampler2D uProfile;
 uniform vec4 uTint;
 varying vec3 vLocal;
 
+const int SAMPLES = 6;
+
 void main() {
     #include <logdepthbuf_fragment>
 
     float at = (length(vLocal) - uExtent.x) / (uExtent.y - uExtent.x);
-    if (at < 0.0 || at > 1.0) discard;
-    vec4 profile = texture2D(uProfile, vec2(at, 0.5));
+    // Ringlets are far thinner than a pixel when seen from the side, so average over its width.
+    float width = max(length(vec2(dFdx(at), dFdy(at))), 1e-7);
+    if (at < -width || at > 1.0 + width) discard;
+    vec4 profile = vec4(0.0);
+    for (int index = 0; index < SAMPLES; index++) {
+        float place = at + width * ((float(index) + 0.5) / float(SAMPLES) - 0.5);
+        vec4 ringlet = textureGrad(uProfile, vec2(place, 0.5), vec2(width / float(SAMPLES), 0.0), vec2(0.0));
+        ringlet.a *= step(0.0, place) * step(place, 1.0);
+        profile += vec4(ringlet.rgb * ringlet.a, ringlet.a);
+    }
+    profile.rgb /= max(profile.a, 1e-5);
+    profile.a /= float(SAMPLES);
     float depth = -log(1.0 - min(profile.a, 0.985));
 
     vec3 view = normalize(uCamera - vLocal);
