@@ -14,6 +14,7 @@ vi.mock('three', async importOriginal => {
         setSize() {}
         setPixelRatio() {}
         clear() {}
+        clearDepth() {}
         render(scene: THREE.Scene, camera: THREE.PerspectiveCamera) { scene.updateMatrixWorld(true); camera.updateMatrixWorld(true); probe.camera = camera; }
         dispose() { probe.disposed = true; }
     }

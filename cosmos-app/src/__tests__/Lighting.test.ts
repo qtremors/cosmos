@@ -61,7 +61,8 @@ it('keeps the Sun visible at distant destinations without pulsing or distance sh
         expect(sun.material.opacity).toBe(1);
     }
     expect(sun.material.sizeAttenuation).toBe(false);
-    expect(sun.material.toneMapped).toBe(false);
+    // Its brightness cancels automatic exposure instead of following it.
+    expect(sun.material.customProgramCacheKey()).toBe('cosmos-display-referred-v1');
     expect(sun.material.depthTest).toBe(true);
     expect(sun.geometry.getAttribute('position').count).toBe(1);
     const texture = sun.material.map as THREE.DataTexture;
