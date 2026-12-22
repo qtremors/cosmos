@@ -9,6 +9,7 @@ export class SceneAssets {
     readonly manager = new THREE.LoadingManager();
     readonly metrics = { modelLoads: 0, modelParseMs: 0, modelParseMaxMs: 0, modelBytes: 0 };
     private disposed = false;
+    private anisotropy = 1;
     private status: AssetStatus = { ...EMPTY_ASSET_STATUS };
     private failures = new Set<string>();
     private textures = new Map<string, THREE.Texture>();
@@ -57,10 +58,20 @@ export class SceneAssets {
             texture.needsUpdate = true;
         });
         texture.colorSpace = colorSpace;
-        // Keeps maps sharp where a globe curves away or rings are seen edge-on.
-        texture.anisotropy = 8;
+        texture.anisotropy = this.anisotropy;
         this.textures.set(url, texture);
         return texture;
+    }
+
+    /** Sharpen maps where a globe curves away or rings are seen edge-on, at some cost in speed. */
+    setAnisotropy(level: number): void {
+        if (level === this.anisotropy) return;
+        this.anisotropy = level;
+        for (const texture of this.textures.values()) {
+            texture.anisotropy = level;
+            // The setting is applied on upload. Textures still loading are uploaded later anyway.
+            if (texture.image) texture.needsUpdate = true;
+        }
     }
 
     /** Load binary data. The callback runs once, possibly after a retry, and never after disposal. */

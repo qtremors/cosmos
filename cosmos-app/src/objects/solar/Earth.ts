@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { BODY_DATA } from '../../core/BodyData';
+import { detailUniform } from '../../core/Detail';
 import { bodyState, bodyOrientation } from '../../core/Ephemeris';
 import { localLightUniforms, updateLocalLight } from '../../core/LocalLight';
 import { kmToUnits } from '../../core/PhysicalScale';
@@ -30,6 +31,7 @@ export class Earth extends THREE.Group {
         this.mesh = new THREE.Mesh(new THREE.SphereGeometry(this.radius, 128, 64), new THREE.ShaderMaterial({
             uniforms: {
                 ...light,
+                uDetail: detailUniform,
                 uFill: { value: 0 },
                 uScaleHeight: { value: kmToUnits(AIR.EARTH.scaleHeightKm) / this.radius },
                 uGas: { value: new THREE.Vector3(...AIR.EARTH.gas) },

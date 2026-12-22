@@ -11,12 +11,13 @@ uniform vec3 uGas;
 uniform vec3 uHaze;
 uniform vec3 uHazeAbsorption;
 uniform float uHazeForward;
+uniform float uDetail;
 varying vec3 vLocal;
 
 // SCATTERING_PLACEHOLDER
 float solarVisibility() { return 1.0; }
 
-const int STEPS = 14;
+const int MAX_STEPS = 14;
 
 void main() {
     #include <logdepthbuf_fragment>
@@ -29,16 +30,19 @@ void main() {
     if (nearestSq >= topSq) discard;
     float halfChord = sqrt(topSq - nearestSq);
     float start = max(-halfChord, -middle), end = halfChord;
-    if (nearestSq < 1.0) {
-        float ground = -sqrt(1.0 - nearestSq);
-        if (ground > -middle) end = ground;
-    }
+    bool overGround = nearestSq < 1.0 && -sqrt(1.0 - nearestSq) > -middle;
+    if (overGround) end = -sqrt(1.0 - nearestSq);
     if (end <= start) discard;
+    // Nothing to add where the whole path lies in the planet's shadow.
+    float sunward = dot(nearest, uSun), rate = dot(ray, uSun);
+    if (overGround && max(sunward + rate * start, sunward + rate * end) < -sqrt(topSq - 1.0)) discard;
 
     float x = 1.0 / uScaleHeight;
-    float stepLength = (end - start) / float(STEPS);
+    // Paths that graze the limb cross far more air than those ending on the ground.
+    int steps = overGround ? (uDetail > 0.5 ? 8 : 5) : (uDetail > 0.5 ? MAX_STEPS : 8);
+    float stepLength = (end - start) / float(steps);
     vec3 extinction = uGas + uHaze + uHazeAbsorption;
-    float cosine = dot(ray, uSun);
+    float cosine = rate;
     float g = uHazeForward;
     float gasPhase = 0.0596831 * (1.0 + cosine * cosine);
     float hazePhase = 0.0795775 * (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * cosine, 1.5);
@@ -47,7 +51,8 @@ void main() {
 
     vec3 light = vec3(0.0);
     float column = 0.0;
-    for (int index = 0; index < STEPS; index++) {
+    for (int index = 0; index < MAX_STEPS; index++) {
+        if (index >= steps) break;
         vec3 p = nearest + ray * (start + (float(index) + 0.5) * stepLength);
         float r = length(p), h = max(r - 1.0, 0.0) * x;
         float air = exp(-h) * stepLength * x;

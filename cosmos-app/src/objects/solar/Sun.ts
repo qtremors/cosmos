@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+import { detailUniform } from '../../core/Detail';
 import { displayUniforms } from '../../core/DisplayReferred';
 import { bodyOrientation } from '../../core/Ephemeris';
 import { UNITS_PER_AU } from '../../core/PhysicalScale';
@@ -34,7 +35,7 @@ export class Sun extends THREE.Group {
         this.surface = new THREE.Mesh(new THREE.SphereGeometry(radius, 128, 64), new THREE.ShaderMaterial({
             vertexShader: surfaceVertexShader,
             fragmentShader: withNoise(surfaceFragmentShader),
-            uniforms: { uTime: { value: 0 }, uRadiance: { value: 1 }, uInverseExposure: displayUniforms.uInverseExposure },
+            uniforms: { uDetail: detailUniform, uTime: { value: 0 }, uRadiance: { value: 1 }, uInverseExposure: displayUniforms.uInverseExposure },
         }));
         this.add(this.surface);
 

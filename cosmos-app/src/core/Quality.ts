@@ -1,7 +1,7 @@
 export const QUALITY_PRESETS = {
-    low: { label: 'Low', shadowSize: 512, shadows: false, asteroids: 500, stars: 5000, skySize: 512, raySteps: 48, bloom: false, pixelRatio: 1 },
-    medium: { label: 'Medium', shadowSize: 512, shadows: true, asteroids: 1000, stars: 14000, skySize: 1024, raySteps: 96, bloom: true, pixelRatio: 1 },
-    high: { label: 'High', shadowSize: 1024, shadows: true, asteroids: 2000, stars: 24000, skySize: 1024, raySteps: 150, bloom: true, pixelRatio: 1.5 },
+    low: { label: 'Low', shadowSize: 512, shadows: false, asteroids: 500, stars: 5000, skySize: 512, raySteps: 48, bloom: false, fineDetail: false, anisotropy: 1, pixelRatio: 1 },
+    medium: { label: 'Medium', shadowSize: 512, shadows: true, asteroids: 1000, stars: 14000, skySize: 1024, raySteps: 96, bloom: true, fineDetail: true, anisotropy: 4, pixelRatio: 1 },
+    high: { label: 'High', shadowSize: 1024, shadows: true, asteroids: 2000, stars: 24000, skySize: 1024, raySteps: 150, bloom: true, fineDetail: true, anisotropy: 8, pixelRatio: 1.5 },
 } as const;
 
 export type QualityLevel = keyof typeof QUALITY_PRESETS;

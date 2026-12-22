@@ -19,6 +19,7 @@ import { SceneAssets, type AssetStatus } from './SceneAssets';
 import { QUALITY_PRESETS, type QualityLevel } from './Quality';
 import { simulationDistanceToKm, VISIBILITY } from './Simulation';
 import { projectRadarPoint } from './Radar';
+import { detailUniform } from './Detail';
 import { LabelOcclusion } from './LabelOcclusion';
 import { OpeningView } from './OpeningView';
 import { sunlitArrival } from './ArrivalView';
@@ -489,6 +490,8 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
             kuiperBelt.setCount(Math.round(preset.asteroids / 4));
             sky.setCount(preset.stars);
             sky.setFaceSize(preset.skySize);
+            assets.setAnisotropy(preset.anisotropy);
+            detailUniform.value = Number(preset.fineDetail);
             blackHole.setRaySteps(preset.raySteps);
         }
 

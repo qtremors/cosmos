@@ -4,6 +4,7 @@
 uniform float uTime;
 uniform float uRadiance;
 uniform float uInverseExposure;
+uniform float uDetail;
 varying vec3 vPosition;
 varying vec3 vNormal;
 varying vec3 vViewPosition;
@@ -36,16 +37,18 @@ void main() {
     vec3 p = vPosition;
     float slow = uTime * 0.012;
     // Slow large-scale churning keeps the cells from sitting on a visible grid.
-    vec3 q = p + 0.035 * vec3(snoise(p * 5.0 + slow), snoise(p * 5.0 + 19.0 - slow), snoise(p * 5.0 + 43.0 + slow));
+    vec3 q = p;
+    if (uDetail > 0.5) q += 0.035 * vec3(snoise(p * 5.0 + slow), snoise(p * 5.0 + 19.0 - slow), snoise(p * 5.0 + 43.0 + slow));
 
     // Real granules are finer still; these fade to their average before they shrink below a pixel.
     float scale = 110.0;
     float blurred = smoothstep(0.25, 0.8, length(fwidth(p)) * scale);
-    float cells = blurred >= 1.0 ? 0.55 : mix(smoothstep(-0.05, 0.6, granules(q * scale)), 0.55, blurred);
+    float cells = blurred >= 1.0 || uDetail < 0.5 ? 0.55 : mix(smoothstep(-0.05, 0.6, granules(q * scale)), 0.55, blurred);
     float broad = 0.45 * snoise(q * 3.2 + slow) + 0.3 * snoise(q * 8.0 - slow);
     // Folded noise gives the bright, fibrous network between larger cells.
     float web = 1.0 - abs(snoise(q * 11.0 + slow * 2.0)) * 1.1 - abs(snoise(q * 27.0 - slow * 3.0)) * 0.7;
-    broad += 0.42 * web + 0.18 * snoise(q * 52.0 + slow * 4.0);
+    broad += 0.42 * web;
+    if (uDetail > 0.5) broad += 0.18 * snoise(q * 52.0 + slow * 4.0);
 
     // Magnetic activity favours two belts either side of the equator.
     float latitude = abs(asin(clamp(p.y, -1.0, 1.0)));

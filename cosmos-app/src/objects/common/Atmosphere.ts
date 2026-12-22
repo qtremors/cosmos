@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { detailUniform } from '../../core/Detail';
 import { kmToUnits } from '../../core/PhysicalScale';
 import { localLightUniforms, updateLocalLight } from '../../core/LocalLight';
 import scattering from '../../shaders/atmosphere/scattering.glsl?raw';
@@ -37,7 +38,7 @@ export class Atmosphere extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMat
         const light = localLightUniforms();
         super(new THREE.SphereGeometry(radius * top, 128, 64), new THREE.ShaderMaterial({
             uniforms: {
-                ...light, uRadius: { value: radius }, uTop: { value: top }, uScaleHeight: { value: kmToUnits(air.scaleHeightKm) / radius },
+                ...light, uDetail: detailUniform, uRadius: { value: radius }, uTop: { value: top }, uScaleHeight: { value: kmToUnits(air.scaleHeightKm) / radius },
                 uGas: { value: new THREE.Vector3(...(air.gas ?? [0, 0, 0])) },
                 uHaze: { value: new THREE.Vector3(...(air.haze ?? [0, 0, 0])) },
                 uHazeAbsorption: { value: new THREE.Vector3(...(air.hazeAbsorption ?? [0, 0, 0])) },

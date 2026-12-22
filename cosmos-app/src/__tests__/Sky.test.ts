@@ -40,6 +40,22 @@ describe('catalogued sky', () => {
     });
 });
 
+it('changes texture filtering without re-uploading images that are still loading', () => {
+    const assets = new SceneAssets(), textures: THREE.Texture<HTMLImageElement>[] = [];
+    vi.spyOn(THREE.TextureLoader.prototype, 'load').mockImplementation(() => { const texture = new THREE.Texture<HTMLImageElement>(); textures.push(texture); return texture; });
+    assets.loadTexture('/a.jpg'); assets.loadTexture('/b.jpg');
+    textures[0].image = document.createElement('img');
+    // A texture that has not loaded has no image.
+    (textures[1] as THREE.Texture).image = null;
+    const versions = textures.map(texture => texture.version);
+    assets.setAnisotropy(8); assets.setAnisotropy(8);
+    expect(textures.map(texture => texture.anisotropy)).toEqual([8, 8]);
+    expect(textures.map(texture => texture.version)).toEqual([versions[0] + 1, versions[1]]);
+    assets.loadTexture('/c.jpg');
+    expect(textures[2].anisotropy).toBe(8);
+    assets.dispose(); vi.restoreAllMocks();
+});
+
 it('retries a failed binary file and ignores one that arrives after disposal', () => {
     const requests: { load: (data: ArrayBuffer) => void }[] = [];
     vi.spyOn(THREE.FileLoader.prototype, 'load').mockImplementation((_url, load) => { requests.push({ load: load as never }); return undefined as never; });

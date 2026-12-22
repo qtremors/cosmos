@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { detailUniform } from '../core/Detail';
 import { noiseFunctions } from './Noise';
 
 const at = (shader: string, chunk: string, code: string) => shader.replace(`#include <${chunk}>`, `#include <${chunk}>\n${code}`);
@@ -52,20 +53,22 @@ export function addCrateredGround(material: THREE.MeshStandardMaterial, radius: 
     extend(material, 'craters', shader => {
         shader.uniforms.uGroundRadius = { value: radius };
         shader.uniforms.uGroundSeed = { value: seed };
+        shader.uniforms.uDetail = detailUniform;
         shader.uniforms.uGroundRelief = { value: relief };
         shader.vertexShader = at(shader.vertexShader, 'common', 'varying vec3 vGround; uniform float uGroundRadius;');
         shader.vertexShader = at(shader.vertexShader, 'begin_vertex', 'vGround = position / uGroundRadius;');
         shader.fragmentShader = at(shader.fragmentShader, 'common', `varying vec3 vGround;
-uniform mat3 normalMatrix; uniform float uGroundSeed; uniform float uGroundRelief;
+uniform mat3 normalMatrix; uniform float uGroundSeed; uniform float uGroundRelief; uniform float uDetail;
 ${noiseFunctions}
 vec3 groundHash(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.xxy + p.yxx) * p.zyx); }
 /** A layer of bowl-shaped craters with raised rims: slope in xyz, height in w. */
 vec4 craters(vec3 p, float amount) {
-    vec3 cell = floor(p), f = fract(p); vec4 ground = vec4(0.0);
-    for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) for (int z = -1; z <= 1; z++) {
-        vec3 offset = vec3(x, y, z), seed = groundHash(cell + offset + 100.0);
+    vec3 cell = floor(p), f = fract(p), side = step(0.5, f) * 2.0 - 1.0; vec4 ground = vec4(0.0);
+    // Craters are small enough that only the eight nearest cells can reach this point.
+    for (int x = 0; x <= 1; x++) for (int y = 0; y <= 1; y++) for (int z = 0; z <= 1; z++) {
+        vec3 offset = vec3(x, y, z) * side, seed = groundHash(cell + offset + 100.0);
         if (seed.x > amount) continue;
-        float size = 0.10 + 0.50 * seed.y * seed.y * seed.y;
+        float size = 0.08 + 0.35 * seed.y * seed.y * seed.y;
         vec3 away = f - offset - 0.2 - 0.6 * seed.yzx;
         float range = length(away), d = range / size;
         if (d >= 1.6) continue;
@@ -84,9 +87,9 @@ vec4 craters(vec3 p, float amount) {
 float footprint = length(fwidth(vGround));
 vec4 relief = vec4(0.0);
 if (uGroundRelief > 0.0) {
-    relief = craters(ground * 2.2, 0.5) * vec4(vec3(1.0), 0.45);
-    relief += craters(ground * 6.5 + 9.0, 0.6) * vec4(vec3(0.8), 0.15) * (1.0 - smoothstep(0.02, 0.06, footprint));
-    relief += craters(ground * 19.0 + 23.0, 0.65) * vec4(vec3(0.6), 0.05) * (1.0 - smoothstep(0.006, 0.02, footprint));
+    relief = craters(ground * 1.7, 0.55) * vec4(vec3(1.0), 0.59);
+    if (footprint < 0.06) relief += craters(ground * 6.5 + 9.0, 0.6) * vec4(vec3(0.8), 0.15) * (1.0 - smoothstep(0.02, 0.06, footprint));
+    if (uDetail > 0.5 && footprint < 0.02) relief += craters(ground * 19.0 + 23.0, 0.65) * vec4(vec3(0.6), 0.05) * (1.0 - smoothstep(0.006, 0.02, footprint));
 }
 diffuseColor.rgb *= clamp(0.92 + 0.20 * snoise(ground * 1.4) + 0.11 * snoise(ground * 4.5) + 0.06 * snoise(ground * 15.0) + 1.2 * uGroundRelief * relief.w, 0.4, 1.35);`);
         shader.fragmentShader = at(shader.fragmentShader, 'normal_fragment_maps', `{

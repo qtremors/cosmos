@@ -151,6 +151,8 @@ Change configuration at its owning module rather than duplicating values across 
 | Main / Kuiper belt representatives | 500 / 125 | 1000 / 250 | 2000 / 500 |
 | Stars | 5000 | 14000 | 24000 |
 | Milky Way map (per cube face) | 512 | 1024 | 1024 |
+| Fine procedural detail | Off | On | On |
+| Texture anisotropy | 1 | 4 | 8 |
 | Black-hole light-path steps | 48 | 96 | 150 |
 | Black-hole sky capture (per cube face) | 512 | 1024 | 1024 |
 | Maximum pixel ratio | 1 | 1 | 1.5 |

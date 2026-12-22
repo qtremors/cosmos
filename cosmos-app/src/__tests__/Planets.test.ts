@@ -59,7 +59,7 @@ describe('planet lighting', () => {
         const air = new Atmosphere(1, AIR.EARTH);
         installSolarOcclusion(air, []);
         expect(air.material.fragmentShader).toContain('uOccluders[8]');
-        expect(air.material.fragmentShader).not.toContain('return 1.0; }\n\nconst int STEPS');
+        expect(air.material.fragmentShader).not.toContain('float solarVisibility() { return 1.0; }');
         const rings = new PlanetRings(1, 0.9, { innerKm: 1, outerKm: 2, profile: new THREE.Texture() });
         const before = rings.onBeforeRender;
         installSolarOcclusion(rings, []);
