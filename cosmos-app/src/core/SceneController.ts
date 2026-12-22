@@ -338,7 +338,7 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
         alienX, blackHole, cosmicEntity, renderWorld, entities,
     } = createWorld(scene, assets);
     scene.add(jet.scene);
-    cleanup.push(() => { quantumania.dispose(); cosmicEntity.dispose(); });
+    cleanup.push(() => { quantumania.dispose(); cosmicEntity.dispose(); blackHole.dispose(); });
     entitiesRef.current = entities;
     SystemManager.getInstance().updateCurrentSystem(camera.position);
 
@@ -609,6 +609,7 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
         const fill = darkSideFillRef.current / renderer.toneMappingExposure;
         renderWorld.fill.intensity = fill;
         earth.setDarkSideFill(fill);
+        blackHole.captureSky(renderer, renderWorld.interstellar, stars, camera);
         renderWorld.render(renderer, camera, showSolarSystem, showQuantumania);
         if (jetEnabled) renderer.render(jet.scene, camera);
 
@@ -745,6 +746,7 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
         assets.dispose();
         quantumania.dispose();
         cosmicEntity.dispose();
+        blackHole.dispose();
         jet.dispose();
         disposeObject3D(scene);
         radarBlips.clear();

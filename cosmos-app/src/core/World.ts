@@ -206,7 +206,7 @@ export function createWorld(scene: THREE.Scene, assets: SceneAssets) {
 
     const interstellarEntities: EntityInfo[] = [
         { mesh: alienX, id: 'alienX-blip', color: '#00ff00', label: 'Alien X', radius: 10, viewDirection: alienXViewDirection, system: SystemId.INTERSTELLAR, category: EntityCategory.EASTER_EGG },
-        { mesh: blackHole, id: 'blackhole-blip', color: '#ff6600', label: 'Black Hole', radius: 100, system: SystemId.INTERSTELLAR, category: EntityCategory.EASTER_EGG },
+        { mesh: blackHole, id: 'blackhole-blip', color: '#ff6600', label: 'Black Hole', radius: blackHole.viewRadius, viewDirection: blackHole.getViewDirection(), system: SystemId.INTERSTELLAR, category: EntityCategory.EASTER_EGG },
         // Target the HEAD for lock/radar
         // Increased radius (1500) to keep camera at a safe distance from the massive model
         { mesh: cosmicEntity.head, id: 'architect-blip', color: '#00ffff', label: 'Arishem (Cosmic Entity)', radius: 1500, system: SystemId.INTERSTELLAR, category: EntityCategory.EASTER_EGG },

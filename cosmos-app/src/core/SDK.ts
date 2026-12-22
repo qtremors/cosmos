@@ -454,6 +454,9 @@ export class Cosmos {
      * Gets dimensions of an object.
      */
     static getObjectRadius(object: THREE.Object3D, fallback: number = 5): number {
+        // Composite objects can state how close an orbiting camera may come.
+        if ('lockRadius' in object && typeof object.lockRadius === 'number') return object.lockRadius;
+
         // If it's a mesh with sphere geometry
         if (object instanceof THREE.Mesh) {
             const geo = object.geometry as THREE.SphereGeometry;
