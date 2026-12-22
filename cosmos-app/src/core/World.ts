@@ -9,7 +9,7 @@ import { BODY_DATA } from './BodyData';
 import { DwarfPlanet } from '../objects/solar/DwarfPlanet';
 import { Sun } from '../objects/solar/Sun';
 import { SunBeacon } from '../objects/solar/SunBeacon';
-import { Stars } from '../objects/Stars';
+import { Sky } from '../objects/Sky';
 import { Mercury } from '../objects/solar/Mercury';
 import { Venus } from '../objects/solar/Venus';
 import { Earth } from '../objects/solar/Earth';
@@ -58,8 +58,8 @@ export function createWorld(scene: THREE.Scene, assets: SceneAssets) {
     sun.layers.set(1);
     scene.add(sun);
 
-    const stars = new Stars(8000, 100000);
-    scene.add(stars);
+    const sky = new Sky(assets);
+    scene.add(sky);
 
     const mercury = new Mercury(assets);
     mercury.layers.set(1);
@@ -249,11 +249,11 @@ export function createWorld(scene: THREE.Scene, assets: SceneAssets) {
     const renderWorld = new SystemRenderer(scene,
         [sunLight, solarAmbient, sun, mercury, venus, earth, mars, jupiter, saturn, uranus, neptune, pluto, ...dwarfPlanets, belt, kuiperBelt, explorer, theKyln, solarHeliosphere, ...orbitPaths],
         [quantumania, quantumAmbient],
-        [ambientLight, stars, solarBeacon, alienX, blackHole], [cosmicEntity]);
+        [ambientLight, sky, solarBeacon, alienX, blackHole], [cosmicEntity]);
 
     const entities = [...solarSystemEntities, ...quantumaniaEntities, ...interstellarEntities];
     return {
-        sun, stars, mercury, venus, earth, mars, jupiter, saturn, uranus, neptune, pluto,
+        sun, sky, mercury, venus, earth, mars, jupiter, saturn, uranus, neptune, pluto,
         belt, kuiperBelt, dwarfPlanets, explorer, theKyln, solarHeliosphere, solarBeacon, quantumania, orbitPaths,
         alienX, blackHole, cosmicEntity, renderWorld, entities,
     };

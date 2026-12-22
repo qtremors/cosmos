@@ -337,12 +337,12 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
     camera.layers.enable(2);
 
     const {
-        sun, stars, mercury, venus, earth, mars, jupiter, saturn, uranus, neptune, pluto,
+        sun, sky, mercury, venus, earth, mars, jupiter, saturn, uranus, neptune, pluto,
         belt, kuiperBelt, dwarfPlanets, explorer, theKyln, solarHeliosphere, solarBeacon, quantumania, orbitPaths,
         alienX, blackHole, cosmicEntity, renderWorld, entities,
     } = createWorld(scene, assets);
     scene.add(jet.scene);
-    cleanup.push(() => { quantumania.dispose(); cosmicEntity.dispose(); blackHole.dispose(); });
+    cleanup.push(() => { quantumania.dispose(); cosmicEntity.dispose(); blackHole.dispose(); sky.dispose(); });
     entitiesRef.current = entities;
     SystemManager.getInstance().updateCurrentSystem(camera.position);
 
@@ -446,7 +446,7 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
     renderer.domElement.addEventListener('webglcontextlost', onContextLost);
     cleanup.push(() => renderer.domElement.removeEventListener('webglcontextlost', onContextLost));
     retryAssetsRef.current = () => {
-        assets.retryTextures();
+        assets.retryFailures();
         quantumania.retryFailedModels();
         cosmicEntity.retryFailedModels();
         if (jetEnabled) void jet.load(assets);
@@ -475,7 +475,7 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
             });
             belt.setCount(preset.asteroids);
             kuiperBelt.setCount(Math.round(preset.asteroids / 4));
-            stars.setCount(preset.stars);
+            sky.setCount(preset.stars);
             blackHole.setRaySteps(preset.raySteps);
         }
 
@@ -567,7 +567,6 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
         if (fictionRef.current) cosmicEntity.update(time, camera, elapsedTime, animationDelta);
         else cosmicEntity.suspend();
         alienX.visible = blackHole.visible = fictionRef.current;
-        stars.position.copy(camera.position);
         for (const object of solarObjects) object.traverse(child => { if (child.userData.orbitGuide) child.visible = showOrbitsRef.current; });
         cosmicEntity.updateResidency(wallDelta);
 
@@ -615,7 +614,8 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
         earth.setDarkSideFill(fill);
         const bloom = QUALITY_PRESETS[qualityRef.current].bloom;
         setDisplayExposure(renderer.toneMappingExposure, bloom);
-        blackHole.captureSky(renderer, renderWorld.interstellar, stars, camera);
+        if (sky.prepare(renderer)) blackHole.refreshSky();
+        blackHole.captureSky(renderer, renderWorld.interstellar, camera);
         if (bloom) post.begin(renderer);
         renderWorld.render(renderer, camera, showSolarSystem, showQuantumania);
         if (bloom) post.end(renderer);
@@ -757,6 +757,7 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
         quantumania.dispose();
         cosmicEntity.dispose();
         blackHole.dispose();
+        sky.dispose();
         jet.dispose();
         post.dispose();
         disposeObject3D(scene);

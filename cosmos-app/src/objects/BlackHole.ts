@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { displayUniforms } from '../core/DisplayReferred';
+import { GALACTIC_CENTRE } from './Sky';
 import { kmToUnits } from '../core/PhysicalScale';
 
 import vertexShader from '../shaders/blackhole/blackhole.vert.glsl?raw';
@@ -121,36 +122,32 @@ export class BlackHole extends THREE.Group {
         this.add(this.label);
     }
 
-    /** Low-angle arrival, where the far side of the disk is visibly bent over the shadow. */
+    /** Low-angle arrival, facing the Milky Way's core so its light is bent around the shadow. */
     getViewDirection(): THREE.Vector3 {
-        const outward = this.position.clone().setY(0).normalize();
-        const side = new THREE.Vector3(-outward.z, 0, outward.x);
-        return side.addScaledVector(outward, 0.5).normalize().multiplyScalar(Math.cos(0.13)).setY(Math.sin(0.13));
+        return GALACTIC_CENTRE.clone().negate().setY(0).normalize().multiplyScalar(Math.cos(0.19)).setY(Math.sin(0.19));
     }
 
     setRaySteps(steps: number): void {
         this.bubble.material.uniforms.uSteps.value = Math.max(1, Math.min(150, Math.round(steps)));
-        this.skySize = steps > 96 ? 1536 : 1024;
-        // Quality also changes the star count, so the lensed sky has to be captured again.
-        this.skyStale = true;
+        this.skySize = steps < 96 ? 512 : 1024;
     }
 
+    /** Call when anything in the background changes, so bent rays see the new sky. */
+    refreshSky(): void { this.skyStale = true; }
+
     /** Photograph the surrounding sky once so that bent rays can look it up in any direction. */
-    captureSky(renderer: THREE.WebGLRenderer, scene: THREE.Scene, stars: THREE.Object3D, camera: THREE.Camera): void {
+    captureSky(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera): void {
         if (!this.skyStale || !this.visible || camera.position.distanceTo(this.position) > CONFIG.SKY_RANGE) return;
         this.skyStale = false;
         if (this.skyCamera?.renderTarget.width !== this.skySize) {
             this.skyCamera?.renderTarget.dispose();
-            this.skyCamera = new THREE.CubeCamera(1, 300_000, new THREE.WebGLCubeRenderTarget(this.skySize));
+            this.skyCamera = new THREE.CubeCamera(1, 300_000, new THREE.WebGLCubeRenderTarget(this.skySize, { type: THREE.HalfFloatType }));
             this.skyCamera.layers.enableAll();
             this.bubble.material.uniforms.uSky.value = this.skyCamera.renderTarget.texture;
         }
-        const starPosition = stars.position.clone();
         this.visible = false;
         this.getWorldPosition(this.skyCamera.position);
-        stars.position.copy(this.skyCamera.position);
         this.skyCamera.update(renderer, scene);
-        stars.position.copy(starPosition);
         this.visible = true;
     }
 

@@ -31,6 +31,7 @@ Use the radar to search for objects and travel directly to them. Open Settings t
 - **Dated simulation:** Start at the current UTC date, choose another date, accelerate time, or pause. Object information includes astronomical facts and source links.
 - **Space flight:** Navigate with keyboard, mouse, gamepad, or touch controls. Select an object to orbit it or return to the Solar System overview.
 - **Fictional destinations:** Visit Quantumania, Arishem, Alien X, the black hole, and other easter eggs. Turn off Fictional extras for an astronomy-only view.
+- **Real sky:** 24,000 catalogued stars and the measured shape of the Milky Way.
 - **Visuals:** Custom shaders provide the Sun's surface and corona, Earth's day/night cycle, atmospheric glow, and a black hole that bends light around a volumetric disk.
 - **Viewing options:** Adjust quality, orbit guides, labels, automatic exposure, and dark-side fill light.
 

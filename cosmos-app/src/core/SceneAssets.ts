@@ -14,6 +14,7 @@ export class SceneAssets {
     private textures = new Map<string, THREE.Texture>();
     private pendingNotification = false;
     private retryingTextures = new Set<string>();
+    private buffers = new Map<string, (buffer: ArrayBuffer) => void>();
 
     constructor(private onChange: (status: AssetStatus) => void = () => {}) {
         this.manager.onStart = (_url, loaded, total) => this.progress(true, loaded, total);
@@ -60,8 +61,20 @@ export class SceneAssets {
         return texture;
     }
 
-    retryTextures(): void {
+    /** Load binary data. The callback runs once, possibly after a retry, and never after disposal. */
+    loadBuffer(url: string, onLoad: (buffer: ArrayBuffer) => void): void {
+        this.buffers.set(url, onLoad);
+        new THREE.FileLoader(this.manager).setResponseType('arraybuffer').load(url, data => {
+            if (this.disposed || !this.buffers.delete(url)) return;
+            this.failures.delete(url);
+            onLoad(data as ArrayBuffer);
+            this.notify();
+        }, undefined, () => {});
+    }
+
+    retryFailures(): void {
         if (this.disposed) return;
+        for (const [url, onLoad] of this.buffers) if (this.failures.delete(url)) this.loadBuffer(url, onLoad);
         for (const [url, texture] of this.textures) {
             if (!this.failures.has(url) || this.retryingTextures.has(url)) continue;
             this.retryingTextures.add(url);

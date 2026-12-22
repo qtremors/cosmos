@@ -15,6 +15,7 @@ vi.mock('three', async importOriginal => {
         setPixelRatio() {}
         clear() {}
         clearDepth() {}
+        getPixelRatio() { return 1; }
         render(scene: THREE.Scene, camera: THREE.PerspectiveCamera) { scene.updateMatrixWorld(true); camera.updateMatrixWorld(true); probe.camera = camera; }
         dispose() { probe.disposed = true; }
     }
@@ -30,6 +31,7 @@ beforeEach(() => {
     vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => { probe.frame = frame; return 1; });
     vi.stubGlobal('cancelAnimationFrame', vi.fn());
     vi.spyOn(SceneAssets.prototype, 'loadTexture').mockImplementation(() => new THREE.Texture());
+    vi.spyOn(SceneAssets.prototype, 'loadBuffer').mockImplementation(() => {});
     vi.spyOn(SceneAssets.prototype, 'loadModel').mockImplementation(async () => ({ scene: new THREE.Group(), scenes: [], animations: [] }) as never);
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ clearRect() {}, fillRect() {}, createRadialGradient: () => ({ addColorStop() {} }) } as never);
     mount = document.createElement('div'); document.body.append(mount);

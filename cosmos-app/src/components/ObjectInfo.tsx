@@ -20,7 +20,7 @@ export function ObjectInfo({ entity, onClose }: { entity: EntityInfo; onClose: (
             </dl>}
             {data && <p className="setting-description">True physical scale. {precise ? 'Dated geometric positions from Astronomy Engine. Planet and lunar poles and spin use IAU models.' : 'Two-body orbit from JPL Horizons elements at 8 Oct 2026 TDB. Positions become less accurate away from that epoch as precession and perturbations accumulate.'} Orbit lines show instantaneous osculating ellipses.</p>}
             {['Ceres', 'Eris', 'Haumea', 'Makemake', 'Halley'].includes(entity.label) && <p className="setting-description">Surface appearance is illustrative. Small-body shape and rotation periods are approximate; pole orientation and texture meridians are illustrative.</p>}
-            {data && <p className="setting-description">Textures are static illustrations, not current weather or an authoritative map of the prime meridian. Stars are a decorative background.</p>}
+            {data && <p className="setting-description">Textures are static illustrations, not current weather or an authoritative map of the prime meridian. Background stars are real, catalogued positions.</p>}
             {data && <p><a href={precise ? 'https://github.com/cosinekitty/astronomy' : 'https://ssd.jpl.nasa.gov/horizons/'} target="_blank" rel="noreferrer">Orbit model: {precise ? 'Astronomy Engine' : 'JPL Horizons elements'}</a></p>}
             {data && <a href={data.source} target="_blank" rel="noreferrer">Source: NASA Science</a>}
         </div>
