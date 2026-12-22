@@ -15,6 +15,9 @@
 - Replace the random star background with 24,000 catalogued stars and the Milky Way, which the black hole bends.
 - Rebuild the Sun with granulation, sunspots, prominences and a corona, without the old texture seam.
 - Keep a flight key pressed right after entering the jet, and steady the camera speed readout.
+- Rebuild Earth with sharper maps, terrain relief, cloud shadows, ocean glint and city lights.
+- Add scattering atmospheres to Earth, Mars, Venus, Titan and Pluto; light and shadow planetary rings, with Saturn’s taken from observations; add craters to unmapped moons.
+- Arrive at worlds over their sunlit side, and stop overexposing Mercury and Venus.
 - Size the black hole as Sagittarius A* and arrive at a low angle that keeps the whole disk in view.
 
 ## [0.1.1] - 2026-10-20

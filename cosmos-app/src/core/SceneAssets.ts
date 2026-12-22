@@ -57,6 +57,8 @@ export class SceneAssets {
             texture.needsUpdate = true;
         });
         texture.colorSpace = colorSpace;
+        // Keeps maps sharp where a globe curves away or rings are seen edge-on.
+        texture.anisotropy = 8;
         this.textures.set(url, texture);
         return texture;
     }

@@ -4,10 +4,15 @@ import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { Cosmos } from '../../core/SDK';
 import { BODY_DATA } from '../../core/BodyData';
 import { bodyState, bodyOrientation, orbitPoints } from '../../core/Ephemeris';
+import { addCrateredGround, groundSeed } from '../../materials/PlanetSurface';
 import { kmToUnits } from '../../core/PhysicalScale';
 
 export interface MoonOptions {
     name: string; color?: number; map?: THREE.Texture;
+    /** Strength of the generic craters drawn on moons without a map; 0 for young, smooth ground. */
+    relief?: number;
+    /** Hide the ground entirely. */
+    clouded?: boolean;
 }
 /** Satellites keep physical lengths and a frame independent of their parent's spin. */
 export class Moon extends THREE.Mesh<THREE.SphereGeometry, THREE.MeshStandardMaterial> {
@@ -21,10 +26,12 @@ export class Moon extends THREE.Mesh<THREE.SphereGeometry, THREE.MeshStandardMat
     constructor(readonly options: MoonOptions) {
         const data = BODY_DATA[options.name];
         const radius = kmToUnits(data.radiusKm);
-        super(new THREE.SphereGeometry(radius, 32, 24), new THREE.MeshStandardMaterial({
-            color: options.color ?? 0xffffff, map: options.map ?? null, roughness: 0.8, metalness: 0,
+        super(new THREE.SphereGeometry(radius, 64, 40), new THREE.MeshStandardMaterial({
+            color: options.color ?? 0xffffff, map: options.map ?? null, roughness: 0.95, metalness: 0,
         }));
         this.name = options.name;
+        if (options.map) { this.material.bumpMap = options.map; this.material.bumpScale = radius * 0.012; }
+        else if (!options.clouded) addCrateredGround(this.material, radius, groundSeed(options.name), options.relief);
         this.radius = radius;
         this.distance = kmToUnits(data.axisKm!);
         this.userData.orbit = { ...data, visualAxis: this.distance };

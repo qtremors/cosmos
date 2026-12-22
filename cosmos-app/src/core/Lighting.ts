@@ -6,12 +6,15 @@ import { UNITS_PER_AU } from './PhysicalScale';
 export { DEFAULT_DARK_SIDE_FILL } from './Preferences';
 const position = new THREE.Vector3();
 
+/** Exposure for a sunlit body. Worlds nearer than Earth need less; the Sun itself is left alone. */
+const sunlitExposure = (distanceSq: number) => distanceSq < (0.1 * UNITS_PER_AU) ** 2 ? 1 : distanceSq / UNITS_PER_AU ** 2;
+
 /** Meter the nearest astronomical body during flight, or the selected body in orbit. */
 export function sceneExposure(cameraPosition: THREE.Vector3, entities: EntityInfo[], locked: EntityInfo | null, showSolar: boolean, automatic: boolean): number {
     if (!automatic || !showSolar) return 1;
     if (locked?.system === SystemId.SOLAR_SYSTEM && !locked.isSystemProxy && locked.category !== EntityCategory.EASTER_EGG) {
         locked.mesh.getWorldPosition(position);
-        return Math.max(1, position.lengthSq() / UNITS_PER_AU ** 2);
+        return sunlitExposure(position.lengthSq());
     }
     let nearest = Infinity;
     let distanceSq = UNITS_PER_AU ** 2;
@@ -24,5 +27,5 @@ export function sceneExposure(cameraPosition: THREE.Vector3, entities: EntityInf
             distanceSq = position.lengthSq();
         }
     }
-    return Math.max(1, distanceSq / UNITS_PER_AU ** 2);
+    return sunlitExposure(distanceSq);
 }

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { BODY_DATA } from '../../core/BodyData';
 import { bodyState } from '../../core/Ephemeris';
+import { addCrateredGround, groundSeed } from '../../materials/PlanetSurface';
 import { kmToUnits } from '../../core/PhysicalScale';
 
 /** Generic small-body surfaces for worlds without a measured global texture. */
@@ -13,7 +14,9 @@ export class DwarfPlanet extends THREE.Group {
         const data = BODY_DATA[name];
         this.radius = kmToUnits(Math.max(...(data.shapeKm ?? [data.radiusKm])));
         this.userData.orbit = { ...data, visualAxis: kmToUnits(data.axisKm!) };
-        this.mesh = new THREE.Mesh(new THREE.SphereGeometry(kmToUnits(data.radiusKm), 40, 24), new THREE.MeshStandardMaterial({ color, roughness: 0.9 }));
+        const material = new THREE.MeshStandardMaterial({ color, roughness: 0.95 });
+        addCrateredGround(material, kmToUnits(data.radiusKm), groundSeed(name));
+        this.mesh = new THREE.Mesh(new THREE.SphereGeometry(kmToUnits(data.radiusKm), 64, 40), material);
         if (data.shapeKm) this.mesh.scale.set(data.shapeKm[0] / data.radiusKm, data.shapeKm[2] / data.radiusKm, data.shapeKm[1] / data.radiusKm);
         this.add(this.mesh);
         const text = document.createElement('div'); text.className = 'label'; text.textContent = name;

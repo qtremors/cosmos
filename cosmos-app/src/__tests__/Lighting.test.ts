@@ -19,7 +19,7 @@ it('meters free flight near outer planets like locked close-ups, without darkeni
     expect(sceneExposure(camera, bodies, null, true, true)).toBe(900);
     expect(sceneExposure(camera, bodies, neptune, true, true)).toBe(900);
     expect(sceneExposure(earth.mesh.position, bodies, null, true, true)).toBe(1);
-    expect(sceneExposure(mercury.mesh.position, bodies, mercury, true, true)).toBe(1);
+    expect(sceneExposure(mercury.mesh.position, bodies, mercury, true, true)).toBeCloseTo(0.16);
 });
 
 it('uses heliocentric world coordinates for moons and prioritizes the locked target', () => {

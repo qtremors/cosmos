@@ -4,6 +4,7 @@ import { Cosmos } from './SDK';
 import { SystemManager, SystemId } from './SystemManager';
 import { EntityCategory, type EntityInfo } from './Entity';
 import { SystemRenderer } from './SystemRenderer';
+import { kmToUnits } from './PhysicalScale';
 import { installSolarOcclusion } from './SolarOcclusion';
 import { BODY_DATA } from './BodyData';
 import { DwarfPlanet } from '../objects/solar/DwarfPlanet';
@@ -193,7 +194,7 @@ export function createWorld(scene: THREE.Scene, assets: SceneAssets) {
     for (const entity of solarSystemEntities) {
         const data = BODY_DATA[entity.label];
         if (data) entity.radius = 'radius' in entity.mesh ? Number(entity.mesh.radius) : Cosmos.UNITS.SOLAR_RADIUS;
-        if (entity.label === 'Saturn') entity.radius = Cosmos.PLANETS.SATURN.RING.OUTER_RADIUS;
+        if (entity.label === 'Saturn') entity.radius = kmToUnits(140180); // Out to the F ring.
         if (entity.isSystemProxy) entity.radius = 4000;
     }
     const extraMoons = [...mars.moons, ...jupiter.moons.filter(moon => moon !== jupiter.europa), ...saturn.moons.filter(moon => moon !== saturn.titan), ...uranus.moons, ...neptune.moons];

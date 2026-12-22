@@ -1,24 +1,24 @@
-import { Moon, addMoonOrbit } from '../common/Moon';
-import { bodyState, bodyOrientation } from '../../core/Ephemeris';
-import { BODY_DATA } from '../../core/BodyData';
 import * as THREE from 'three';
-import { SceneAssets } from '../../core/SceneAssets';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+import { BODY_DATA } from '../../core/BodyData';
+import { bodyState, bodyOrientation } from '../../core/Ephemeris';
+import { localLightUniforms, updateLocalLight } from '../../core/LocalLight';
+import { kmToUnits } from '../../core/PhysicalScale';
+import { SceneAssets } from '../../core/SceneAssets';
 import { Cosmos } from '../../core/SDK';
+import { noiseFunctions } from '../../materials/Noise';
+import { AIR, Atmosphere, scattering } from '../common/Atmosphere';
+import { Moon, addMoonOrbit } from '../common/Moon';
 
 import vertexShader from '../../shaders/earth/earth.vert.glsl?raw';
 import fragmentShader from '../../shaders/earth/earth.frag.glsl?raw';
-
-
 
 export class Earth extends THREE.Group {
     public readonly radius: number;
     public readonly moon: Moon;
 
     private mesh: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
-    private clouds: THREE.Mesh;
     private label: CSS2DObject;
-
 
     constructor(assets = new SceneAssets()) {
         super();
@@ -26,44 +26,27 @@ export class Earth extends THREE.Group {
         const data = Cosmos.PLANETS.EARTH;
         this.radius = data.RADIUS;
 
-
-        const loader = assets;
-        const dayTexture = loader.loadTexture('/textures/2k_earth_daymap.jpg');
-        const nightTexture = loader.loadTexture('/textures/2k_earth_nightmap.jpg');
-        const cloudsTexture = loader.loadTexture('/textures/2k_earth_clouds.jpg', THREE.NoColorSpace);
-        const moonTexture = loader.loadTexture('/textures/2k_moon.jpg');
-
-        const geometry = new THREE.SphereGeometry(data.RADIUS, 48, 32);
-        const material = new THREE.ShaderMaterial({
+        const light = localLightUniforms();
+        this.mesh = new THREE.Mesh(new THREE.SphereGeometry(this.radius, 128, 64), new THREE.ShaderMaterial({
             uniforms: {
+                ...light,
                 uFill: { value: 0 },
-                uSunPos: { value: new THREE.Vector3(0, 0, 0) },
-                uDayTexture: { value: dayTexture },
-                uNightTexture: { value: nightTexture },
+                uScaleHeight: { value: kmToUnits(AIR.EARTH.scaleHeightKm) / this.radius },
+                uGas: { value: new THREE.Vector3(...AIR.EARTH.gas) },
+                uDayTexture: { value: assets.loadTexture('/textures/earth_day.jpg') },
+                uNightTexture: { value: assets.loadTexture('/textures/earth_night.jpg') },
+                uSurfaceTexture: { value: assets.loadTexture('/textures/earth_surface.jpg', THREE.NoColorSpace) },
+                uCloudTexture: { value: assets.loadTexture('/textures/2k_earth_clouds.jpg', THREE.NoColorSpace) },
             },
             vertexShader,
-            fragmentShader,
-            depthWrite: true,
-            depthTest: true,
-        });
-        this.mesh = new THREE.Mesh(geometry, material);
-        this.mesh.castShadow = true;
-        this.mesh.receiveShadow = true;
+            fragmentShader: fragmentShader.replace('// NOISE_FUNCTIONS_PLACEHOLDER', noiseFunctions).replace('// SCATTERING_PLACEHOLDER', scattering),
+        }));
+        this.mesh.onBeforeRender = (_renderer, _scene, camera) => updateLocalLight(light, this.mesh, camera, this.radius);
         this.mesh.scale.y = BODY_DATA.Earth.polarKm! / BODY_DATA.Earth.equatorialKm!;
+        this.mesh.add(new Atmosphere(this.radius, AIR.EARTH));
         this.add(this.mesh);
 
-        const cloudsGeo = new THREE.SphereGeometry(data.RADIUS * 1.01, 48, 32);
-        const cloudsMat = new THREE.MeshStandardMaterial({
-            map: cloudsTexture,
-            transparent: true,
-            opacity: 0.4,
-            blending: THREE.AdditiveBlending,
-            depthWrite: false,
-        });
-        this.clouds = new THREE.Mesh(cloudsGeo, cloudsMat);
-        this.add(this.clouds);
-
-        this.moon = new Moon({ name: 'Moon', map: moonTexture });
+        this.moon = new Moon({ name: 'Moon', map: assets.loadTexture('/textures/2k_moon.jpg') });
         addMoonOrbit(this, this.moon);
         this.userData.orbit = { ...BODY_DATA.Earth, visualAxis: data.DISTANCE };
 
@@ -71,7 +54,7 @@ export class Earth extends THREE.Group {
         div.className = 'label';
         div.textContent = 'Earth';
         this.label = new CSS2DObject(div);
-        this.label.position.set(0, data.RADIUS * Cosmos.LABELS.HEIGHT_MULTIPLIER, 0);
+        this.label.position.set(0, this.radius * Cosmos.LABELS.HEIGHT_MULTIPLIER, 0);
         this.add(this.label);
     }
 
@@ -82,12 +65,7 @@ export class Earth extends THREE.Group {
         this.position.copy(state.position);
         this.userData.orbit.speedKmS = state.velocity.length();
         this.mesh.quaternion.copy(bodyOrientation('Earth', time));
-        this.clouds.quaternion.copy(this.mesh.quaternion);
-        this.clouds.scale.y = this.mesh.scale.y;
         this.moon.update(time, camera);
-
-        const dist = camera.position.distanceTo(this.position);
-        this.label.element.style.opacity = String(Cosmos.getLabelOpacity(dist, this.radius));
-
+        this.label.element.style.opacity = String(Cosmos.getLabelOpacity(camera.position.distanceTo(this.position), this.radius));
     }
 }

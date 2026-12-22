@@ -19,6 +19,7 @@ import { SceneAssets, type AssetStatus } from './SceneAssets';
 import { QUALITY_PRESETS, type QualityLevel } from './Quality';
 import { simulationDistanceToKm, VISIBILITY } from './Simulation';
 import { projectRadarPoint } from './Radar';
+import { sunlitArrival } from './ArrivalView';
 import { sceneExposure } from './Lighting';
 import { setDisplayExposure } from './DisplayReferred';
 import { PostProcessing } from './PostProcessing';
@@ -140,7 +141,8 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
         resetInput();
         const targetPos = mesh.getWorldPosition(new THREE.Vector3());
         lastLockPosition.copy(targetPos);
-        const relative = entity.viewDirection?.clone() ?? camera.position.clone().sub(targetPos);
+        const world = entity.system === SystemId.SOLAR_SYSTEM && !entity.isSystemProxy && entity.category !== EntityCategory.EASTER_EGG;
+        const relative = entity.viewDirection?.clone() ?? (world ? sunlitArrival(targetPos) : null) ?? camera.position.clone().sub(targetPos);
         const distance = Math.max(relative.length(), 1e-6);
         lockRef.current = {
             mesh,

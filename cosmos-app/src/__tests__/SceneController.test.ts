@@ -86,12 +86,13 @@ it('excludes hidden destinations from next-object navigation in astronomy-only m
 });
 
 it('releases listeners, scene resources, renderer and mounted elements after a construction failure', () => {
-    vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue(null);
+    // Fail part of the way through building the world.
+    vi.mocked(SceneAssets.prototype.loadTexture).mockImplementation(url => { if (url.includes('saturn')) throw new Error('No texture'); return new THREE.Texture(); });
     const add = vi.spyOn(window, 'addEventListener'), remove = vi.spyOn(window, 'removeEventListener');
     const assetsDispose = vi.spyOn(SceneAssets.prototype, 'dispose');
     const geometryDispose = vi.spyOn(THREE.BufferGeometry.prototype, 'dispose');
     const docRemove = vi.spyOn(document, 'removeEventListener');
-    expect(() => createSceneController(mount, options)).toThrow();
+    expect(() => createSceneController(mount, options)).toThrow('No texture');
     const handlers = add.mock.calls.filter(([name]) => ['keydown', 'keyup', 'blur', 'wheel'].includes(name));
     expect(handlers).toHaveLength(4);
     handlers.forEach(([name, listener]) => expect(remove).toHaveBeenCalledWith(name, listener));
