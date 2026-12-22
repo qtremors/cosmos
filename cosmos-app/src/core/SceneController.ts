@@ -19,6 +19,8 @@ import { SceneAssets, type AssetStatus } from './SceneAssets';
 import { QUALITY_PRESETS, type QualityLevel } from './Quality';
 import { simulationDistanceToKm, VISIBILITY } from './Simulation';
 import { projectRadarPoint } from './Radar';
+import { LabelOcclusion } from './LabelOcclusion';
+import { OpeningView } from './OpeningView';
 import { sunlitArrival } from './ArrivalView';
 import { sceneExposure } from './Lighting';
 import { setDisplayExposure } from './DisplayReferred';
@@ -115,9 +117,11 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
     const jet = new JetFlight(options.onJetStatus);
     cleanup.push(() => jet.dispose());
     let jetEnabled = false;
+    let opening: OpeningView | null = null;
     const setJetEnabled = (enabled: boolean) => {
         if (jetEnabled === enabled || !cameraRef.current) return;
         jetEnabled = enabled;
+        opening?.leave();
         resetInput();
         if (enabled) {
             unlockCamera();
@@ -138,6 +142,7 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
         const { mesh, radius } = entity;
         const camera = cameraRef.current;
         if (!camera) return;
+        opening?.leave();
         resetInput();
         const targetPos = mesh.getWorldPosition(new THREE.Vector3());
         lastLockPosition.copy(targetPos);
@@ -169,6 +174,7 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
     };
 
     const toggleTopView = (camera: THREE.PerspectiveCamera) => {
+        opening?.leave();
         if (lockRef.current?.mesh) {
             lockRef.current.isTop = !lockRef.current.isTop;
         } else {
@@ -185,6 +191,7 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
         const camera = cameraRef.current;
         if (!camera) return;
         setJetEnabled(false);
+        opening?.leave();
         unlockCamera();
         resetInput();
         statsElapsed = movedFor = 0;
@@ -312,10 +319,6 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
     scene.background = new THREE.Color(0x000000);
 
     const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.001, 300000);
-    // Start in Solar System with a good overview angle
-    camera.position.set(0, 500, 800);
-    camera.lookAt(0, 0, 0);
-    camera.rotation.z = 0;
     cameraRef.current = camera;
 
     renderer.setSize(window.innerWidth, window.innerHeight);
@@ -344,6 +347,10 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
         alienX, blackHole, cosmicEntity, renderWorld, entities,
     } = createWorld(scene, assets);
     scene.add(jet.scene);
+    const labelOcclusion = new LabelOcclusion(scene, entities.filter(entity => entity.system === SystemId.SOLAR_SYSTEM && !entity.isSystemProxy && entity.category !== EntityCategory.EASTER_EGG && 'radius' in entity.mesh)
+        .map(({ mesh }) => ({ mesh, radius: Number((mesh as THREE.Object3D & { radius: number }).radius) })));
+    earth.update(simTime, camera);
+    opening = new OpeningView(camera, earth, earth.radius, window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false);
     cleanup.push(() => { quantumania.dispose(); cosmicEntity.dispose(); blackHole.dispose(); sky.dispose(); });
     entitiesRef.current = entities;
     SystemManager.getInstance().updateCurrentSystem(camera.position);
@@ -383,6 +390,7 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
             activePointer = e.pointerId;
             renderer.domElement.setPointerCapture(e.pointerId);
             isDragging.current = true;
+            opening?.hold();
             lastMouse.current = { x: e.clientX, y: e.clientY };
         }
     };
@@ -582,6 +590,7 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
             camera.position.add(referencePosition.copy(targetPosition).sub(lastLockPosition));
             lastLockPosition.copy(targetPosition);
         }
+        if (opening) lastCameraPos.current.add(opening.update(delta, referencePosition));
 
         // 2. INPUT PROCESSING
         if (touchCodes.has('ZoomIn')) zoomVelocity.current -= 60 * delta;
@@ -607,6 +616,7 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
             pad, flightSpeed
         );
 
+        if (isMoving) opening?.leave();
         // Auto-Unlock on Move
         if (isMoving && lockRef.current) {
             unlockCamera();
@@ -632,6 +642,7 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
         if (labelRendererRef.current) {
             labelRendererRef.current.domElement.style.display = showLabelsRef.current ? 'block' : 'none';
         }
+        if (showLabelsRef.current && showSolarSystem) labelOcclusion.update(camera);
         labelRenderer.render(scene, camera);
 
         // STATS HUD UPDATE (throttled to avoid excessive re-renders)

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { displayUniforms } from '../../core/DisplayReferred';
 import { bodyOrientation } from '../../core/Ephemeris';
+import { UNITS_PER_AU } from '../../core/PhysicalScale';
 import { Cosmos } from '../../core/SDK';
 import { noiseFunctions } from '../../materials/Noise';
 
@@ -13,6 +14,8 @@ import coronaFragmentShader from '../../shaders/sun/corona.frag.glsl?raw';
 const withNoise = (shader: string) => shader.replace('// NOISE_FUNCTIONS_PLACEHOLDER', noiseFunctions);
 /** Reach of the corona and distant glare, in solar radii. */
 const CORONA_EXTENT = 8;
+/** Smallest apparent radius of the glare: a camera's own response to a very bright source. */
+const GLARE_ANGLE = THREE.MathUtils.degToRad(8);
 /** Brightness once the Sun is too far away to show surface detail. */
 const FAR_RADIANCE = 30;
 
@@ -46,7 +49,6 @@ export class Sun extends THREE.Group {
             blending: THREE.AdditiveBlending,
             depthWrite: false,
         }));
-        this.corona.scale.setScalar(radius);
         this.corona.renderOrder = 10;
         this.add(this.corona);
 
@@ -66,7 +68,11 @@ export class Sun extends THREE.Group {
         const distance = camera.position.distanceTo(this.getWorldPosition(this.worldPosition));
         const far = Cosmos.getAdaptiveGlareOpacity(distance, this.radius);
         surface.uRadiance.value = FAR_RADIANCE ** far;
-        corona.uFar.value = far;
+        // Beyond 2 AU the glare gives way to the fixed-size SunBeacon.
+        corona.uFar.value = far * (1 - THREE.MathUtils.smoothstep(distance / UNITS_PER_AU, 2, 4));
+        const spread = Math.max(1, Math.tan(GLARE_ANGLE) * distance / (CORONA_EXTENT * this.radius));
+        corona.uExtent.value = CORONA_EXTENT * spread;
+        this.corona.scale.setScalar(this.radius * spread);
         // A sphere's visible edge lies outside its radius on the plane through its centre.
         const ratio = Math.min(0.99, this.radius / Math.max(distance, 1e-9));
         corona.uLimb.value = 1 / Math.sqrt(1 - ratio * ratio);

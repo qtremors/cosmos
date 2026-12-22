@@ -38,7 +38,10 @@ void main() {
 
     // From afar the Sun is a point of glare instead of a detailed disc.
     float edge = clamp(1.0 - length(vPlane) / uExtent, 0.0, 1.0);
-    vec3 glare = vec3(1.0, 0.88, 0.70) * (0.9 * pow(edge, 7.0) + 0.12 * pow(edge, 2.5));
+    float angle = atan(vPlane.y, vPlane.x) + 0.3;
+    // Six faint diffraction spikes, as from a camera's aperture.
+    float spikes = pow(abs(cos(angle * 3.0)), 90.0) * pow(edge, 5.0);
+    vec3 glare = vec3(1.0, 0.90, 0.74) * (2.6 * pow(edge, 26.0) + 0.34 * pow(edge, 6.0) + 0.05 * edge * edge + 0.35 * spikes);
     color = mix(color, color * 0.4 + glare, uFar) * smoothstep(0.0, 0.25, edge);
 
     gl_FragColor = vec4(color * uInverseExposure, 1.0);

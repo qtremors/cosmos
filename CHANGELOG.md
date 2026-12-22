@@ -18,6 +18,8 @@
 - Rebuild Earth with sharper maps, terrain relief, cloud shadows, ocean glint and city lights.
 - Add scattering atmospheres to Earth, Mars, Venus, Titan and Pluto; light and shadow planetary rings, with Saturn’s taken from observations; add craters to unmapped moons.
 - Arrive at worlds over their sunlit side, and stop overexposing Mercury and Venus.
+- Open on a sunrise over Earth instead of an empty overview; Home still shows the whole system.
+- Hide labels behind worlds, let more of the view through the panels, and start with telemetry collapsed on phones.
 - Size the black hole as Sagittarius A* and arrive at a low angle that keeps the whole disk in view.
 
 ## [0.1.1] - 2026-10-20

@@ -22,7 +22,7 @@ export default function App() {
     const controllerRef = useRef<SceneController | null>(null);
     const [showLabels, setShowLabels] = useState(saved.showLabels);
     const [showUI, setShowUI] = useState(saved.showUI);
-    const [telemetryCollapsed, setTelemetryCollapsed] = useState(false);
+    const [telemetryCollapsed, setTelemetryCollapsed] = useState(() => matchMedia('(max-width: 600px)').matches);
     const [showRadarList, setShowRadarList] = useState(false);
     const [cameraSpeed, setCameraSpeed] = useState(0);
     const [jetEnabled, setJetEnabled] = useState(false);
@@ -50,6 +50,7 @@ export default function App() {
     const [showInfo, setShowInfo] = useState(() => saved.showInfo ?? !matchMedia('(max-width: 600px)').matches);
     const [darkSideFill, setDarkSideFill] = useState(saved.darkSideFill);
     const [starting, setStarting] = useState(true);
+    const [showTitle, setShowTitle] = useState(true);
     const settingsRef = useRef({ quality, showLabels, timeScale, paused: isPaused, darkSideFill, diagnostics, epoch, showOrbits, fiction, autoExposure, jetEnabled });
     const closeRadar = useCallback(() => {
         setShowRadarList(false);
@@ -71,6 +72,18 @@ export default function App() {
         narrow.addEventListener('change', collapseInfo);
         return () => narrow.removeEventListener('change', collapseInfo);
     }, [infoPreference]);
+
+    // The title gives way to the first action, or to the view after a while.
+    useEffect(() => {
+        if (!showTitle || starting) return;
+        const hide = () => setShowTitle(false);
+        const timer = setTimeout(hide, 12_000);
+        window.addEventListener('pointerdown', hide); window.addEventListener('keydown', hide); window.addEventListener('wheel', hide, { passive: true });
+        return () => {
+            clearTimeout(timer);
+            window.removeEventListener('pointerdown', hide); window.removeEventListener('keydown', hide); window.removeEventListener('wheel', hide);
+        };
+    }, [showTitle, starting]);
 
     useEffect(() => {
         let cancelled = false;
@@ -111,6 +124,12 @@ export default function App() {
         <div className="container">
 
             <div ref={mountRef} className="canvas-container" style={{ position: 'relative' }} />
+
+            <header className={`opening-title${showTitle && !starting && !sceneError ? '' : ' is-hidden'}`}>
+                <h1>Cosmos</h1>
+                <p>The Solar System at true scale{customEpoch === null ? ', as it is right now' : ''}.</p>
+                <p className="opening-hint">Drag to look around · open the radar to visit a world · or fly the jet</p>
+            </header>
 
             <div className={`hud-layer${jetEnabled ? ' jet-active' : ''}`} hidden={!showUI} data-ui>
                         {/* Main UI Container */}
@@ -222,7 +241,7 @@ export default function App() {
                             </div>
                         </div>
                         <JetControls enabled={jetEnabled} status={jetStatus}
-                            onToggle={() => setJetEnabled(value => !value)} />
+                            onToggle={() => { if (!jetEnabled) setTelemetryCollapsed(false); setJetEnabled(value => !value); }} />
                         {lockedEntity && (showInfo
                             ? <ObjectInfo entity={lockedEntity} onClose={() => { changeInfo(false); radarButtonRef.current?.focus(); }} />
                             : <button type="button" className="info-toggle" data-ui onClick={() => changeInfo(true)}>Object information</button>)}

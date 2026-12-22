@@ -22,7 +22,7 @@ export interface Air {
 
 export const AIR = {
     // Rayleigh scattering at 680, 550 and 440 nm.
-    EARTH: { scaleHeightKm: 8, topKm: 72, gas: [0.046, 0.108, 0.265], haze: [0.03, 0.03, 0.03], hazeForward: 0.76 },
+    EARTH: { scaleHeightKm: 8, topKm: 72, gas: [0.046, 0.108, 0.265], haze: [0.012, 0.012, 0.012], hazeForward: 0.76 },
     MARS: { scaleHeightKm: 11, topKm: 80, haze: [0.20, 0.145, 0.10], hazeAbsorption: [0.01, 0.04, 0.09], hazeForward: 0.6 },
     // Haze above the cloud tops, which form the visible surface.
     VENUS: { scaleHeightKm: 6, topKm: 50, haze: [0.42, 0.38, 0.28], hazeAbsorption: [0, 0.01, 0.06], hazeForward: 0.6 },

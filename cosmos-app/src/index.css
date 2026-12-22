@@ -3,7 +3,7 @@
     line-height: 1.5;
     font-weight: 400;
     color-scheme: dark;
-    --panel-bg: #0f0f14;
+    --panel-bg: rgba(12, 12, 18, 0.78);
     --panel-border: rgba(255, 255, 255, 0.1);
     --text-primary: #f0f0f0;
     --text-secondary: #a0a0a0;
@@ -26,6 +26,14 @@ button { cursor: pointer; }
 button:focus-visible, input:focus-visible, canvas:focus-visible, a:focus-visible { outline: 2px solid #88ccff; outline-offset: 3px; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
 .label { color: rgba(255, 255, 255, 0.7); font-size: 14px; font-weight: 300; text-shadow: 0 0 3px #000; pointer-events: none; padding: 0 4px; transition: opacity 0.3s; letter-spacing: 1px; }
+
+/* Opening title */
+.opening-title { position: absolute; z-index: 1; left: clamp(20px, 5vw, 72px); bottom: calc(clamp(24px, 8vh, 80px) + var(--controls-space)); max-width: calc(100vw - 40px); color: #fff; pointer-events: none; text-shadow: 0 0 24px #000, 0 0 6px #000; transition: opacity 1.4s ease, visibility 1.4s; }
+.opening-title.is-hidden { opacity: 0; visibility: hidden; }
+.opening-title h1 { margin: 0; font-size: clamp(38px, 7vw, 88px); font-weight: 200; letter-spacing: 0.26em; line-height: 1.1; text-transform: uppercase; }
+.opening-title p { margin: 10px 0 0; font-size: clamp(13px, 1.3vw, 17px); color: #dfe6ee; }
+.opening-title .opening-hint { font-size: 13px; color: #b4bfca; }
+@media (prefers-reduced-motion: reduce) { .opening-title { transition: none; } }
 
 /* Radar and navigation */
 .ui-panels-container { grid-area: 1 / 1; position: relative; align-self: start; justify-self: start; min-width: 0; display: flex; align-items: flex-start; gap: var(--ui-gap); z-index: 40; pointer-events: none; }
@@ -131,6 +139,12 @@ kbd { background: #25252d; border: 1px solid var(--panel-border); border-radius:
     .radar-panel { height: 46dvh; min-height: 260px; }
     .settings-panel-inline { height: auto; }
     .settings-content { overflow: visible; }
+}
+@media (max-width: 600px) {
+    .opening-title { left: calc(var(--ui-inset) + 96px + 16px); right: var(--ui-inset); top: calc(var(--ui-inset) + 14px); bottom: auto; }
+    .opening-title h1 { font-size: 26px; }
+    .opening-title p { margin-top: 4px; font-size: 12px; }
+    .opening-title .opening-hint { display: none; }
 }
 @media (max-width: 600px) {
     .container { --radar-size: 96px; }

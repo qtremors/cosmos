@@ -33,7 +33,7 @@ void main() {
 
     light *= max(0.0, 1.0 + 0.9 * clouds);
     vec3 color = mix(vec3(0.66, 0.79, 1.0), vec3(1.0, 0.80, 0.58), clamp(bulge * 1.2 + 0.25 * plane, 0.0, 1.0));
-    color *= 0.45 * pow(light, 1.25);
+    color *= 0.34 * pow(light, 1.25);
     color *= mix(vec3(1.0), vec3(0.30, 0.20, 0.14), 0.85 * dust);
     // Scattered star-forming regions.
     float nebulae = smoothstep(0.42, 0.75, fbm(g * 16.0 + 90.0, 4)) * plane * smoothstep(0.05, 0.3, light);
