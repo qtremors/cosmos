@@ -20,6 +20,8 @@ import { QUALITY_PRESETS, type QualityLevel } from './Quality';
 import { simulationDistanceToKm, VISIBILITY } from './Simulation';
 import { projectRadarPoint } from './Radar';
 import { sceneExposure } from './Lighting';
+import { setDisplayExposure } from './DisplayReferred';
+import { PostProcessing } from './PostProcessing';
 import { JetFlight, type JetFlightState } from './JetFlight';
 import type { JetStatus } from './JetConfig';
 
@@ -205,6 +207,8 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
         return { dispose() { disposed = true; }, lock() {}, unlock() {}, retry() {}, configure() {}, key() {}, resetView() {} };
     }
     cleanup.push(() => renderer.dispose());
+    const post = new PostProcessing();
+    cleanup.push(() => post.dispose());
     const resetInput = () => {
         inputRef.current = createInputState();
         keyboardCodes.clear(); touchCodes.clear();
@@ -609,9 +613,15 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
         const fill = darkSideFillRef.current / renderer.toneMappingExposure;
         renderWorld.fill.intensity = fill;
         earth.setDarkSideFill(fill);
+        const bloom = QUALITY_PRESETS[qualityRef.current].bloom;
+        setDisplayExposure(renderer.toneMappingExposure, bloom);
         blackHole.captureSky(renderer, renderWorld.interstellar, stars, camera);
+        if (bloom) post.begin(renderer);
         renderWorld.render(renderer, camera, showSolarSystem, showQuantumania);
-        if (jetEnabled) renderer.render(jet.scene, camera);
+        if (bloom) post.end(renderer);
+        // The jet is lit for legibility at any exposure, so it is drawn over the finished frame.
+        // Nothing comes between it and its chase camera.
+        if (jetEnabled) { renderer.clearDepth(); renderer.render(jet.scene, camera); }
 
         // Toggle labels visibility
         if (labelRendererRef.current) {
@@ -748,6 +758,7 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
         cosmicEntity.dispose();
         blackHole.dispose();
         jet.dispose();
+        post.dispose();
         disposeObject3D(scene);
         radarBlips.clear();
         entitiesRef.current = [];

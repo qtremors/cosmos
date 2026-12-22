@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { displayReferred } from '../../core/DisplayReferred';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { Cosmos } from '../../core/SDK';
 import { BODY_DATA } from '../../core/BodyData';
@@ -65,7 +66,7 @@ export class Moon extends THREE.Mesh<THREE.SphereGeometry, THREE.MeshStandardMat
 }
 
 export function addMoonOrbit(parent: THREE.Object3D, moon: Moon): void {
-    const guide = new THREE.LineLoop(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.12, depthWrite: false }));
+    const guide = new THREE.LineLoop(new THREE.BufferGeometry(), displayReferred(new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.12, depthWrite: false })));
     guide.userData.orbitGuide = true;
     moon.setGuide(guide); parent.add(moon, guide);
 }

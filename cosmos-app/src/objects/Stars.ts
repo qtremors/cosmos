@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { displayReferred } from '../core/DisplayReferred';
 
 
 export class Stars extends THREE.Points {
@@ -12,13 +13,13 @@ export class Stars extends THREE.Points {
 
         geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
 
-        const mat = new THREE.PointsMaterial({
+        const mat = displayReferred(new THREE.PointsMaterial({
             color: 0xffffff,
             size: 1.2,
             transparent: true,
             opacity: 0.8,
             sizeAttenuation: false,
-        });
+        }));
 
         super(geo, mat);
     }

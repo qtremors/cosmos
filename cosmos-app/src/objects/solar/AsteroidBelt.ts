@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { displayReferred } from '../../core/DisplayReferred';
 import { kmToUnits } from '../../core/PhysicalScale';
 import { Cosmos } from '../../core/SDK';
 
@@ -47,10 +48,10 @@ export class AsteroidBelt extends THREE.Group {
         markerGeometry.setAttribute('position', this.markerPositions);
         markerGeometry.setDrawRange(0, count);
         markerGeometry.boundingSphere = this.mesh.boundingSphere.clone();
-        this.markers = new THREE.Points(markerGeometry, new THREE.PointsMaterial({
+        this.markers = new THREE.Points(markerGeometry, displayReferred(new THREE.PointsMaterial({
             color: 0xb8b0a0, size: 1.8, sizeAttenuation: false,
             transparent: true, opacity: 0.75, depthWrite: false,
-        }));
+        })));
         this.markers.name = 'belt-markers';
 
         this.dummy = new THREE.Object3D();

@@ -1,6 +1,7 @@
 import { Planet } from '../common/Planet';
 import { SceneAssets } from '../../core/SceneAssets';
 import * as THREE from 'three';
+import { displayReferred } from '../../core/DisplayReferred';
 
 export class Neptune extends Planet {
     constructor(assets = new SceneAssets()) {
@@ -34,13 +35,13 @@ export class Neptune extends Planet {
 
     const tex = new THREE.CanvasTexture(canvas);
 
-    const material = new THREE.MeshBasicMaterial({
+    const material = displayReferred(new THREE.MeshBasicMaterial({
       map: tex,
       side: THREE.DoubleSide,
       transparent: true,
       opacity: 0.4,
       depthWrite: false,
-    });
+    }));
 
     const rings = new THREE.Mesh(geometry, material);
     rings.rotation.x = -Math.PI / 2;

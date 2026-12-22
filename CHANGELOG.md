@@ -11,6 +11,7 @@
 ## [Unreleased]
 
 - Rebuild the black hole as a volume that bends light from the actual camera position, with a lensed disk and sky, photon ring, shadow, Doppler beaming, and redshift. It can be orbited and approached from any side.
+- Render Medium and High quality in high dynamic range with bloom, and keep guides, rings and markers steady under automatic exposure.
 - Size the black hole as Sagittarius A* and arrive at a low angle that keeps the whole disk in view.
 
 ## [0.1.1] - 2026-10-20

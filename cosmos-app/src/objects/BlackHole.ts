@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+import { displayUniforms } from '../core/DisplayReferred';
 import { kmToUnits } from '../core/PhysicalScale';
 
 import vertexShader from '../shaders/blackhole/blackhole.vert.glsl?raw';
@@ -97,6 +98,7 @@ export class BlackHole extends THREE.Group {
                 uTime: { value: 0 },
                 uBubble: { value: CONFIG.BUBBLE },
                 uSteps: { value: 96 },
+                uInverseExposure: displayUniforms.uInverseExposure,
             },
             // Inner faces keep the volume on screen when the camera is inside it.
             side: THREE.BackSide,

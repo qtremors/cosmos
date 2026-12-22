@@ -50,5 +50,7 @@ void main() {
 
     vec3 rimColor = vec3(0.6, 0.8, 1.0) * rim * 0.5; 
 
-    gl_FragColor = vec4(color + rimColor, 1.0);
+    // These colours were authored for direct display.
+    gl_FragColor = vec4(pow(color + rimColor, vec3(2.2)), 1.0);
+    #include <colorspace_fragment>
 }

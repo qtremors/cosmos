@@ -10,6 +10,7 @@ uniform vec3 uCamera;
 uniform float uTime;
 uniform float uBubble;
 uniform int uSteps;
+uniform float uInverseExposure;
 
 varying vec3 vBubble;
 
@@ -145,11 +146,9 @@ void main() {
         v = nextV;
     }
 
-    #ifdef TONE_MAPPING
-        // Exposure compensates for faint sunlight; it must not brighten a self-luminous disk.
-        light /= max(toneMappingExposure, 1.0);
-    #endif
     if (!captured && transmitted > 0.0) light += transmitted * textureCube(uSky, uToWorld * v).rgb;
+    // Exposure compensates for faint sunlight; it must not brighten a self-luminous disk.
+    light *= uInverseExposure;
 
     gl_FragColor = vec4(light, 1.0);
     #include <tonemapping_fragment>

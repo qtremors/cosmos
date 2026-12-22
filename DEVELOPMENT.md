@@ -95,6 +95,12 @@ Solar, Quantumania, interstellar objects, and Arishem render in separate scene p
 
 Vite separates the React interface, scene runtime, Three core, Three renderer, and deferred GLTF loader into chunks. The interface can render before the scene runtime loads.
 
+### Exposure and bloom
+
+`PostProcessing.ts` renders Medium and High into a half-float target, spreads light brighter than the display, and tone maps once. Low draws straight to the canvas and tone maps in each material, so custom shaders must output linear colour and include `tonemapping_fragment` and `colorspace_fragment` to look right in both paths.
+
+Automatic exposure reaches hundreds of times near the outer planets. Wrap unlit guides, markers and glows in `displayReferred()`, or multiply by its shared `uInverseExposure` uniform, so they keep a steady brightness.
+
 ### Black hole
 
 `BlackHole.ts` draws one sphere, in units of the horizon radius. Its fragment shader integrates each pixel's light path from the actual camera position, through a volumetric disk, and looks up escaping rays in a cube map of the interstellar scene. That sky is captured once on approach and again after a quality change; call `setRaySteps` or extend the invalidation if anything else changes the background. Bending fades out towards the sphere's edge so the lensed and direct skies meet.
@@ -136,6 +142,7 @@ Change configuration at its owning module rather than duplicating values across 
 | Black-hole light-path steps | 48 | 96 | 150 |
 | Black-hole sky capture (per cube face) | 1024 | 1024 | 1536 |
 | Maximum pixel ratio | 1 | 1 | 1.5 |
+| High dynamic range and bloom | Off | On | On |
 
 Solar eclipses use analytic occlusion at every preset. The Solar light does not allocate a shadow cubemap. Automatic exposure and dark-side fill are separate viewing settings.
 
