@@ -1,51 +1,25 @@
-import { Planet } from '../common/Planet';
-import { SceneAssets } from '../../core/SceneAssets';
 import * as THREE from 'three';
+import { SceneAssets } from '../../core/SceneAssets';
+import { BODY_DATA } from '../../core/BodyData';
+import { addLimbDarkening } from '../../materials/PlanetSurface';
+import { Planet } from '../common/Planet';
+import { PlanetRings, bandProfile } from '../common/PlanetRings';
+
+// Galle, Le Verrier, Lassell, Arago and Adams, made more opaque than the real dust so they can be seen.
+const RINGS = [
+    { fromKm: 40900, toKm: 42900, opacity: 0.02 }, { fromKm: 53150, toKm: 53260, opacity: 0.22 },
+    { fromKm: 53200, toKm: 57200, opacity: 0.015 }, { fromKm: 57150, toKm: 57250, opacity: 0.06 },
+    { fromKm: 62890, toKm: 62970, opacity: 0.28 },
+];
 
 export class Neptune extends Planet {
     constructor(assets = new SceneAssets()) {
-        super('NEPTUNE', assets, '/textures/2k_neptune.jpg', 0.6);
+        super('NEPTUNE', assets, '/textures/2k_neptune.jpg', 0.8);
+        addLimbDarkening(this.mesh.material, 0.4);
         this.addMoon({ name: 'Triton', color: 0xb5b5b0 });
-        this.bodyFrame.add(this.createRings());
+        const innerKm = 40000, outerKm = 64000;
+        this.bodyFrame.add(new PlanetRings(this.radius, BODY_DATA.Neptune.polarKm! / BODY_DATA.Neptune.equatorialKm!, {
+            innerKm, outerKm, profile: bandProfile(innerKm, outerKm, new THREE.Color(0x9a9088), RINGS), forward: 0.5,
+        }));
     }
-  private createRings(): THREE.Mesh {
-    const innerRadius = this.radius * 1.69;
-    const outerRadius = this.radius * 2.54;
-    const geometry = new THREE.RingGeometry(innerRadius, outerRadius, 64);
-
-    const size = 256;
-    const canvas = document.createElement('canvas');
-    canvas.width = size;
-    canvas.height = size;
-    const ctx = canvas.getContext('2d')!;
-
-    const centerX = size / 2;
-    const centerY = size / 2;
-    const gradient = ctx.createRadialGradient(centerX, centerY, size / 5, centerX, centerY, size / 2);
-    gradient.addColorStop(0.0, 'rgba(0,0,0,0)');
-    gradient.addColorStop(0.3, 'rgba(70, 80, 100, 0.15)');
-    gradient.addColorStop(0.5, 'rgba(60, 70, 90, 0.1)');
-    gradient.addColorStop(0.7, 'rgba(70, 80, 100, 0.2)');
-    gradient.addColorStop(0.85, 'rgba(60, 70, 90, 0.1)');
-    gradient.addColorStop(1.0, 'rgba(0,0,0,0)');
-
-    ctx.fillStyle = gradient;
-    ctx.fillRect(0, 0, size, size);
-
-    const tex = new THREE.CanvasTexture(canvas);
-
-    const material = new THREE.MeshBasicMaterial({
-      map: tex,
-      side: THREE.DoubleSide,
-      transparent: true,
-      opacity: 0.4,
-      depthWrite: false,
-    });
-
-    const rings = new THREE.Mesh(geometry, material);
-    rings.rotation.x = -Math.PI / 2;
-
-    return rings;
-  }
-
 }

@@ -50,6 +50,8 @@ export interface Occluder { mesh: THREE.Object3D; radius: number }
 export function installSolarOcclusion(mesh: THREE.Mesh, occluders: Occluder[]): void {
     const material = mesh.material;
     if (!(material instanceof THREE.MeshStandardMaterial || material instanceof THREE.ShaderMaterial)) return;
+    // Custom shaders opt in by calling solarVisibility(); others handle their own shadows.
+    if (material instanceof THREE.ShaderMaterial && !material.fragmentShader.includes('solarVisibility')) return;
     const uniforms = {
         uSolarRelative: { value: new THREE.Vector3() },
         uSolarRadius: { value: kmToUnits(695700) },
@@ -58,18 +60,21 @@ export function installSolarOcclusion(mesh: THREE.Mesh, occluders: Occluder[]): 
     const vertex = (source: string) => source.replace('#include <common>', '#include <common>\nvarying vec3 vSolarLocal;').replace('#include <project_vertex>', '#include <project_vertex>\nvSolarLocal = mat3(modelMatrix) * transformed;');
     if (material instanceof THREE.ShaderMaterial) {
         Object.assign(material.uniforms, uniforms);
-        material.vertexShader = vertex(material.vertexShader).replace('vUv = uv;', 'vUv = uv;\n    vSolarLocal = mat3(modelMatrix) * position;');
-        material.fragmentShader = material.fragmentShader.replace('#include <common>', '#include <common>\n' + fragment).replace('float diff = max(signedLight, 0.0);', 'float diff = max(signedLight, 0.0) * solarVisibility();');
+        material.fragmentShader = material.fragmentShader.replace('float solarVisibility() { return 1.0; }', fragment);
     } else {
-        material.onBeforeCompile = shader => {
+        const before = material.onBeforeCompile.bind(material), key = material.customProgramCacheKey.bind(material);
+        material.onBeforeCompile = (shader, renderer) => {
+            before(shader, renderer);
             Object.assign(shader.uniforms, uniforms);
             shader.vertexShader = vertex(shader.vertexShader);
             shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\n' + fragment).replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nfloat visibility = solarVisibility();\nreflectedLight.directDiffuse *= visibility;\nreflectedLight.directSpecular *= visibility;');
         };
-        material.customProgramCacheKey = () => 'cosmos-spherical-solar-occlusion-v1';
+        material.customProgramCacheKey = () => `${key()}|solar-occlusion`;
     }
     const origin = new THREE.Vector3(), centre = new THREE.Vector3();
-    mesh.onBeforeRender = () => {
+    const prepare = mesh.onBeforeRender.bind(mesh);
+    mesh.onBeforeRender = (...frame) => {
+        prepare(...frame);
         mesh.getWorldPosition(origin); uniforms.uSolarRelative.value.copy(origin).negate();
         for (let index = 0; index < 8; index++) {
             const item = occluders[index], uniform = uniforms.uOccluders.value[index];

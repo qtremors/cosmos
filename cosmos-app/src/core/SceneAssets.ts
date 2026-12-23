@@ -9,11 +9,13 @@ export class SceneAssets {
     readonly manager = new THREE.LoadingManager();
     readonly metrics = { modelLoads: 0, modelParseMs: 0, modelParseMaxMs: 0, modelBytes: 0 };
     private disposed = false;
+    private anisotropy = 1;
     private status: AssetStatus = { ...EMPTY_ASSET_STATUS };
     private failures = new Set<string>();
     private textures = new Map<string, THREE.Texture>();
     private pendingNotification = false;
     private retryingTextures = new Set<string>();
+    private buffers = new Map<string, (buffer: ArrayBuffer) => void>();
 
     constructor(private onChange: (status: AssetStatus) => void = () => {}) {
         this.manager.onStart = (_url, loaded, total) => this.progress(true, loaded, total);
@@ -56,12 +58,36 @@ export class SceneAssets {
             texture.needsUpdate = true;
         });
         texture.colorSpace = colorSpace;
+        texture.anisotropy = this.anisotropy;
         this.textures.set(url, texture);
         return texture;
     }
 
-    retryTextures(): void {
+    /** Sharpen maps where a globe curves away or rings are seen edge-on, at some cost in speed. */
+    setAnisotropy(level: number): void {
+        if (level === this.anisotropy) return;
+        this.anisotropy = level;
+        for (const texture of this.textures.values()) {
+            texture.anisotropy = level;
+            // The setting is applied on upload. Textures still loading are uploaded later anyway.
+            if (texture.image) texture.needsUpdate = true;
+        }
+    }
+
+    /** Load binary data. The callback runs once, possibly after a retry, and never after disposal. */
+    loadBuffer(url: string, onLoad: (buffer: ArrayBuffer) => void): void {
+        this.buffers.set(url, onLoad);
+        new THREE.FileLoader(this.manager).setResponseType('arraybuffer').load(url, data => {
+            if (this.disposed || !this.buffers.delete(url)) return;
+            this.failures.delete(url);
+            onLoad(data as ArrayBuffer);
+            this.notify();
+        }, undefined, () => {});
+    }
+
+    retryFailures(): void {
         if (this.disposed) return;
+        for (const [url, onLoad] of this.buffers) if (this.failures.delete(url)) this.loadBuffer(url, onLoad);
         for (const [url, texture] of this.textures) {
             if (!this.failures.has(url) || this.retryingTextures.has(url)) continue;
             this.retryingTextures.add(url);

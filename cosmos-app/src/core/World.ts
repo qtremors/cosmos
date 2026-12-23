@@ -4,12 +4,13 @@ import { Cosmos } from './SDK';
 import { SystemManager, SystemId } from './SystemManager';
 import { EntityCategory, type EntityInfo } from './Entity';
 import { SystemRenderer } from './SystemRenderer';
+import { kmToUnits } from './PhysicalScale';
 import { installSolarOcclusion } from './SolarOcclusion';
 import { BODY_DATA } from './BodyData';
 import { DwarfPlanet } from '../objects/solar/DwarfPlanet';
 import { Sun } from '../objects/solar/Sun';
 import { SunBeacon } from '../objects/solar/SunBeacon';
-import { Stars } from '../objects/Stars';
+import { Sky } from '../objects/Sky';
 import { Mercury } from '../objects/solar/Mercury';
 import { Venus } from '../objects/solar/Venus';
 import { Earth } from '../objects/solar/Earth';
@@ -54,12 +55,12 @@ export function createWorld(scene: THREE.Scene, assets: SceneAssets) {
     // =====================================================================
 
     // 1. SOLAR SYSTEM (Layer 1)
-    const sun = new Sun(Cosmos.UNITS.SOLAR_RADIUS, assets);
+    const sun = new Sun(Cosmos.UNITS.SOLAR_RADIUS);
     sun.layers.set(1);
     scene.add(sun);
 
-    const stars = new Stars(8000, 100000);
-    scene.add(stars);
+    const sky = new Sky(assets);
+    scene.add(sky);
 
     const mercury = new Mercury(assets);
     mercury.layers.set(1);
@@ -193,7 +194,7 @@ export function createWorld(scene: THREE.Scene, assets: SceneAssets) {
     for (const entity of solarSystemEntities) {
         const data = BODY_DATA[entity.label];
         if (data) entity.radius = 'radius' in entity.mesh ? Number(entity.mesh.radius) : Cosmos.UNITS.SOLAR_RADIUS;
-        if (entity.label === 'Saturn') entity.radius = Cosmos.PLANETS.SATURN.RING.OUTER_RADIUS;
+        if (entity.label === 'Saturn') entity.radius = kmToUnits(140180); // Out to the F ring.
         if (entity.isSystemProxy) entity.radius = 4000;
     }
     const extraMoons = [...mars.moons, ...jupiter.moons.filter(moon => moon !== jupiter.europa), ...saturn.moons.filter(moon => moon !== saturn.titan), ...uranus.moons, ...neptune.moons];
@@ -206,7 +207,7 @@ export function createWorld(scene: THREE.Scene, assets: SceneAssets) {
 
     const interstellarEntities: EntityInfo[] = [
         { mesh: alienX, id: 'alienX-blip', color: '#00ff00', label: 'Alien X', radius: 10, viewDirection: alienXViewDirection, system: SystemId.INTERSTELLAR, category: EntityCategory.EASTER_EGG },
-        { mesh: blackHole, id: 'blackhole-blip', color: '#ff6600', label: 'Black Hole', radius: 100, system: SystemId.INTERSTELLAR, category: EntityCategory.EASTER_EGG },
+        { mesh: blackHole, id: 'blackhole-blip', color: '#ff6600', label: 'Black Hole', radius: blackHole.viewRadius, viewDirection: blackHole.getViewDirection(), system: SystemId.INTERSTELLAR, category: EntityCategory.EASTER_EGG },
         // Target the HEAD for lock/radar
         // Increased radius (1500) to keep camera at a safe distance from the massive model
         { mesh: cosmicEntity.head, id: 'architect-blip', color: '#00ffff', label: 'Arishem (Cosmic Entity)', radius: 1500, system: SystemId.INTERSTELLAR, category: EntityCategory.EASTER_EGG },
@@ -249,11 +250,11 @@ export function createWorld(scene: THREE.Scene, assets: SceneAssets) {
     const renderWorld = new SystemRenderer(scene,
         [sunLight, solarAmbient, sun, mercury, venus, earth, mars, jupiter, saturn, uranus, neptune, pluto, ...dwarfPlanets, belt, kuiperBelt, explorer, theKyln, solarHeliosphere, ...orbitPaths],
         [quantumania, quantumAmbient],
-        [ambientLight, stars, solarBeacon, alienX, blackHole], [cosmicEntity]);
+        [ambientLight, sky, solarBeacon, alienX, blackHole], [cosmicEntity]);
 
     const entities = [...solarSystemEntities, ...quantumaniaEntities, ...interstellarEntities];
     return {
-        sun, stars, mercury, venus, earth, mars, jupiter, saturn, uranus, neptune, pluto,
+        sun, sky, mercury, venus, earth, mars, jupiter, saturn, uranus, neptune, pluto,
         belt, kuiperBelt, dwarfPlanets, explorer, theKyln, solarHeliosphere, solarBeacon, quantumania, orbitPaths,
         alienX, blackHole, cosmicEntity, renderWorld, entities,
     };

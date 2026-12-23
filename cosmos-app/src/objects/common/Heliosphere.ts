@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { displayReferred } from '../../core/DisplayReferred';
 import { SystemId } from '../../core/SystemManager';
 
 
@@ -16,7 +17,7 @@ export class Heliosphere extends THREE.Mesh {
     ) {
         const geometry = new THREE.SphereGeometry(radius, 24, 16);
 
-        const material = new THREE.MeshBasicMaterial({
+        const material = displayReferred(new THREE.MeshBasicMaterial({
             color: color,
             wireframe: true,
             transparent: true,
@@ -24,7 +25,7 @@ export class Heliosphere extends THREE.Mesh {
             side: THREE.BackSide, // Only visible from inside (mostly)
             blending: THREE.AdditiveBlending,
             depthWrite: false
-        });
+        }));
 
         super(geometry, material);
         this.materialRef = material;

@@ -146,6 +146,12 @@ export function getProgressiveBoostMultiplier(state: InputState, delta: number, 
 // CAMERA CONTROLLER
 // =============================================================================
 
+/** Where the camera belongs, relative to the centre of its target. */
+export function lockOffset({ distance, isTop, theta, phi }: LockTarget, out: THREE.Vector3): THREE.Vector3 {
+    if (isTop) return out.set(0, distance, 0);
+    return out.set(Math.cos(phi) * Math.sin(theta), Math.sin(phi), Math.cos(phi) * Math.cos(theta)).multiplyScalar(distance);
+}
+
 export function applyInputToCamera(
     camera: THREE.PerspectiveCamera,
     input: InputState,
@@ -271,20 +277,8 @@ export function applyInputToCamera(
             }
         }
 
-        const dist = lockTarget.distance;
-        const offset = cameraOffset;
-
-        if (lockTarget.isTop) {
-            offset.set(0, dist, 0);
-            camera.up.set(0, 0, -1);
-        } else {
-            offset.set(
-                dist * Math.cos(lockTarget.phi) * Math.sin(lockTarget.theta),
-                dist * Math.sin(lockTarget.phi),
-                dist * Math.cos(lockTarget.phi) * Math.cos(lockTarget.theta)
-            );
-            camera.up.set(0, 1, 0);
-        }
+        const offset = lockOffset(lockTarget, cameraOffset);
+        if (lockTarget.isTop) camera.up.set(0, 0, -1); else camera.up.set(0, 1, 0);
 
         const desiredPos = desiredPosition.copy(targetPos).add(offset);
 

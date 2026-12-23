@@ -14,14 +14,16 @@ export class Planet extends THREE.Group {
     private label: CSS2DObject;
     protected bodyFrame = new THREE.Group();
 
-    constructor(key: PlanetKey, assets: SceneAssets, texture: string, roughness = 0.6) {
+    constructor(key: PlanetKey, assets: SceneAssets, texture: string, roughness = 0.6, relief = 0) {
         super();
         const config = Cosmos.PLANETS[key];
         this.name = key.charAt(0) + key.slice(1).toLowerCase();
         this.radius = config.RADIUS;
         this.userData.orbit = { ...BODY_DATA[this.name], visualAxis: config.DISTANCE };
-        this.mesh = new THREE.Mesh(new THREE.SphereGeometry(this.radius, 48, 32),
+        this.mesh = new THREE.Mesh(new THREE.SphereGeometry(this.radius, 128, 64),
             new THREE.MeshStandardMaterial({ map: assets.loadTexture(texture), roughness, metalness: 0 }));
+        // Airless ground is roughened by its own markings, which catches the light along the terminator.
+        if (relief > 0) { this.mesh.material.bumpMap = this.mesh.material.map; this.mesh.material.bumpScale = this.radius * relief; }
         this.mesh.castShadow = this.mesh.receiveShadow = true;
         this.bodyFrame.add(this.mesh); this.add(this.bodyFrame);
         const body = BODY_DATA[this.name];

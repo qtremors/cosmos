@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { displayReferred } from '../../core/DisplayReferred';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { Cosmos } from '../../core/SDK';
 
@@ -84,11 +85,11 @@ export class TheKyln extends THREE.Group {
             this.structure.add(dock);
         }
 
-        const redLightMat = new THREE.MeshBasicMaterial({
+        const redLightMat = displayReferred(new THREE.MeshBasicMaterial({
             color: 0xff2200,
             transparent: true,
             opacity: 0.9,
-        });
+        }));
 
         for (let i = 0; i < 3; i++) {
             const angle = (i / 3) * Math.PI * 2 + Math.PI / 6;
@@ -106,11 +107,11 @@ export class TheKyln extends THREE.Group {
             this.structure.add(pointLight);
         }
 
-        const blueLightMat = new THREE.MeshBasicMaterial({
+        const blueLightMat = displayReferred(new THREE.MeshBasicMaterial({
             color: 0x00aaff,
             transparent: true,
             opacity: 0.8,
-        });
+        }));
 
         for (let i = 0; i < 4; i++) {
             const angle = (i / 4) * Math.PI * 2;
@@ -134,11 +135,11 @@ export class TheKyln extends THREE.Group {
         base.position.y = -8;
         this.structure.add(base);
 
-        const thrusterMat = new THREE.MeshBasicMaterial({
+        const thrusterMat = displayReferred(new THREE.MeshBasicMaterial({
             color: 0xffaa00,
             transparent: true,
             opacity: 0.6,
-        });
+        }));
 
         for (let i = 0; i < 4; i++) {
             const angle = (i / 4) * Math.PI * 2 + Math.PI / 4;
@@ -154,12 +155,12 @@ export class TheKyln extends THREE.Group {
         }
 
         const glowGeo = new THREE.SphereGeometry(18, 32, 32);
-        const glowMat = new THREE.MeshBasicMaterial({
+        const glowMat = displayReferred(new THREE.MeshBasicMaterial({
             color: 0x2244aa,
             transparent: true,
             opacity: 0.08,
             side: THREE.BackSide,
-        });
+        }));
         const glow = new THREE.Mesh(glowGeo, glowMat);
         this.structure.add(glow);
 

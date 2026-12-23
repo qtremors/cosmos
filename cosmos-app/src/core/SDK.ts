@@ -19,18 +19,12 @@ export interface MoonConfig {
     SPEED: number;
 }
 
-export interface RingConfig {
-    INNER_RADIUS: number;
-    OUTER_RADIUS: number;
-}
-
 export interface PlanetConfig {
     RADIUS: number;
     DISTANCE: number;
     SPEED: number;
     COLOR: THREE.Color;
     MOON?: MoonConfig;
-    RING?: RingConfig;
 }
 
 export interface PlanetsConfig {
@@ -39,7 +33,7 @@ export interface PlanetsConfig {
     EARTH: PlanetConfig & { MOON: MoonConfig };
     MARS: PlanetConfig;
     JUPITER: PlanetConfig & { MOON: MoonConfig };
-    SATURN: PlanetConfig & { MOON: MoonConfig; RING: RingConfig };
+    SATURN: PlanetConfig & { MOON: MoonConfig };
     URANUS: PlanetConfig;
     NEPTUNE: PlanetConfig;
     PLUTO: PlanetConfig & { MOON: MoonConfig };  // Dwarf planet with Charon
@@ -288,10 +282,6 @@ export class Cosmos {
             DISTANCE: kmToUnits(BODY_DATA.Saturn.axisKm!),
             SPEED: 0.09,
             COLOR: PLANET_COLORS.SATURN,
-            RING: {
-                INNER_RADIUS: kmToUnits(66900),
-                OUTER_RADIUS: kmToUnits(140180),
-            },
             MOON: {
                 RADIUS: kmToUnits(BODY_DATA.Titan.radiusKm),
                 DISTANCE: kmToUnits(BODY_DATA.Titan.axisKm!),
@@ -454,6 +444,9 @@ export class Cosmos {
      * Gets dimensions of an object.
      */
     static getObjectRadius(object: THREE.Object3D, fallback: number = 5): number {
+        // Composite objects can state how close an orbiting camera may come.
+        if ('lockRadius' in object && typeof object.lockRadius === 'number') return object.lockRadius;
+
         // If it's a mesh with sphere geometry
         if (object instanceof THREE.Mesh) {
             const geo = object.geometry as THREE.SphereGeometry;

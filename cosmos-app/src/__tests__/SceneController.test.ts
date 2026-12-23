@@ -14,6 +14,8 @@ vi.mock('three', async importOriginal => {
         setSize() {}
         setPixelRatio() {}
         clear() {}
+        clearDepth() {}
+        getPixelRatio() { return 1; }
         render(scene: THREE.Scene, camera: THREE.PerspectiveCamera) { scene.updateMatrixWorld(true); camera.updateMatrixWorld(true); probe.camera = camera; }
         dispose() { probe.disposed = true; }
     }
@@ -29,6 +31,7 @@ beforeEach(() => {
     vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => { probe.frame = frame; return 1; });
     vi.stubGlobal('cancelAnimationFrame', vi.fn());
     vi.spyOn(SceneAssets.prototype, 'loadTexture').mockImplementation(() => new THREE.Texture());
+    vi.spyOn(SceneAssets.prototype, 'loadBuffer').mockImplementation(() => {});
     vi.spyOn(SceneAssets.prototype, 'loadModel').mockImplementation(async () => ({ scene: new THREE.Group(), scenes: [], animations: [] }) as never);
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ clearRect() {}, fillRect() {}, createRadialGradient: () => ({ addColorStop() {} }) } as never);
     mount = document.createElement('div'); document.body.append(mount);
@@ -51,6 +54,49 @@ it('keeps nearest distance available while locked on an object', async () => {
     for (let i = 0; i < 20; i++) step();
     expect(options.onLockedInfo).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'Earth' }));
     expect(options.onNearest).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'Earth', distance: expect.any(Number) }));
+});
+
+async function startLocked(label: string) {
+    controller = createSceneController(mount, { ...options, paused: true }); await Promise.resolve(); step();
+    const start = probe.camera!.position.clone();
+    const world = vi.mocked(options.onEntities).mock.lastCall![0].find(entity => entity.label === label)!;
+    controller.lock(world);
+    return { start, world, gap: () => probe.camera!.position.distanceTo(world.mesh.getWorldPosition(new THREE.Vector3())) / world.radius };
+}
+
+it('flies to a selected world instead of cutting to it, and can be steered on the way', async () => {
+    const { start, gap } = await startLocked('Mars');
+    step();
+    expect(probe.camera!.position.distanceTo(start)).toBeLessThan(0.001);
+    expect(gap()).toBeGreaterThan(1000);
+    const canvas = mount.querySelector('canvas')!;
+    canvas.setPointerCapture = vi.fn();
+    const pointer = (type: string, clientX: number) => canvas.dispatchEvent(Object.assign(new MouseEvent(type, { clientX, button: 0, bubbles: true }), { pointerId: 1, isPrimary: true }));
+    pointer('pointerdown', 0); pointer('pointermove', 100); pointer('pointerup', 100);
+    // The route is direct, whatever else the scene contains.
+    const last = probe.camera!.position.clone(); let travelled = 0;
+    for (let i = 0; i < 400; i++) { step(); travelled += last.distanceTo(probe.camera!.position); last.copy(probe.camera!.position); }
+    expect(travelled).toBeLessThan(start.distanceTo(probe.camera!.position) * 1.01);
+    expect(gap()).toBeCloseTo(3, 1);
+    expect(options.onLock).toHaveBeenLastCalledWith(expect.objectContaining({ label: 'Mars' }));
+});
+
+it('hands over in mid-flight when a movement key is pressed', async () => {
+    const { start, gap } = await startLocked('Mars');
+    for (let i = 0; i < 150; i++) step();
+    const before = probe.camera!.position.clone();
+    expect(before.distanceTo(start)).toBeGreaterThan(0.1);
+    controller!.key('KeyS', true); step(); controller!.key('KeyS', false);
+    expect(options.onLock).toHaveBeenLastCalledWith(null);
+    expect(probe.camera!.position.distanceTo(before)).toBeLessThan(1e-6);
+    for (let i = 0; i < 300; i++) step();
+    expect(gap()).toBeGreaterThan(100);
+});
+
+it('arrives at once when motion should be reduced', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    const { gap } = await startLocked('Mars');
+    expect(gap()).toBeCloseTo(3, 6);
 });
 
 it('holds distance steady with paused objects and a stopped turning jet, but updates it as objects orbit', () => {
@@ -83,12 +129,13 @@ it('excludes hidden destinations from next-object navigation in astronomy-only m
 });
 
 it('releases listeners, scene resources, renderer and mounted elements after a construction failure', () => {
-    vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue(null);
+    // Fail part of the way through building the world.
+    vi.mocked(SceneAssets.prototype.loadTexture).mockImplementation(url => { if (url.includes('saturn')) throw new Error('No texture'); return new THREE.Texture(); });
     const add = vi.spyOn(window, 'addEventListener'), remove = vi.spyOn(window, 'removeEventListener');
     const assetsDispose = vi.spyOn(SceneAssets.prototype, 'dispose');
     const geometryDispose = vi.spyOn(THREE.BufferGeometry.prototype, 'dispose');
     const docRemove = vi.spyOn(document, 'removeEventListener');
-    expect(() => createSceneController(mount, options)).toThrow();
+    expect(() => createSceneController(mount, options)).toThrow('No texture');
     const handlers = add.mock.calls.filter(([name]) => ['keydown', 'keyup', 'blur', 'wheel'].includes(name));
     expect(handlers).toHaveLength(4);
     handlers.forEach(([name, listener]) => expect(remove).toHaveBeenCalledWith(name, listener));

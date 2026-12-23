@@ -19,7 +19,7 @@ it('meters free flight near outer planets like locked close-ups, without darkeni
     expect(sceneExposure(camera, bodies, null, true, true)).toBe(900);
     expect(sceneExposure(camera, bodies, neptune, true, true)).toBe(900);
     expect(sceneExposure(earth.mesh.position, bodies, null, true, true)).toBe(1);
-    expect(sceneExposure(mercury.mesh.position, bodies, mercury, true, true)).toBe(1);
+    expect(sceneExposure(mercury.mesh.position, bodies, mercury, true, true)).toBeCloseTo(0.16);
 });
 
 it('uses heliocentric world coordinates for moons and prioritizes the locked target', () => {
@@ -42,6 +42,12 @@ it('excludes hidden, fictional, proxy and nonphysical targets from flight meteri
     expect(sceneExposure(ignored[0].mesh.position, [earth, ...ignored], null, true, true)).toBe(1);
 });
 
+it('does not meter a distant planet on the way to an interstellar target', () => {
+    const planet = body(30), target = body(40);
+    target.system = SystemId.INTERSTELLAR;
+    expect(sceneExposure(planet.mesh.position, [planet], target, true, true)).toBe(1);
+});
+
 it('leaves exposure neutral outside the Solar pass or when disabled', () => {
     const planet = body(30);
     expect(sceneExposure(planet.mesh.position, [planet], planet, false, true)).toBe(1);
@@ -61,7 +67,8 @@ it('keeps the Sun visible at distant destinations without pulsing or distance sh
         expect(sun.material.opacity).toBe(1);
     }
     expect(sun.material.sizeAttenuation).toBe(false);
-    expect(sun.material.toneMapped).toBe(false);
+    // Its brightness cancels automatic exposure instead of following it.
+    expect(sun.material.customProgramCacheKey()).toBe('cosmos-display-referred-v1');
     expect(sun.material.depthTest).toBe(true);
     expect(sun.geometry.getAttribute('position').count).toBe(1);
     const texture = sun.material.map as THREE.DataTexture;
