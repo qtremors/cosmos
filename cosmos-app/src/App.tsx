@@ -9,7 +9,9 @@ import type { EntityInfo } from './core/Entity';
 import { EMPTY_ASSET_STATUS } from './core/AssetStatus';
 import { getSavedQuality, saveQuality, type QualityLevel } from './core/Quality';
 import { readPreferences, savePreferences } from './core/Preferences';
-import type { SceneController, LockedInfo } from './core/SceneController';
+import type { Moment } from './core/Moments';
+import { TIME_PRESETS } from './core/TimeConfig';
+import type { SceneController, LockedInfo, View } from './core/SceneController';
 import { JetControls } from './components/JetControls';
 import type { JetStatus } from './core/JetConfig';
 import { PanelToggle } from './components/PanelToggle';
@@ -57,12 +59,19 @@ export default function App() {
         setShowRadarList(false);
         radarButtonRef.current?.focus();
     }, []);
-    const lockOnTarget = useCallback((entity: EntityInfo) => {
+    const lockOnTarget = useCallback((entity: EntityInfo, view?: View) => {
         if (infoPreference === null) setShowInfo(!matchMedia('(max-width: 600px)').matches);
-        controllerRef.current?.lock(entity);
+        controllerRef.current?.lock(entity, view);
     }, [infoPreference]);
     const changeInfo = (visible: boolean) => { setInfoPreference(visible); setShowInfo(visible); };
     const changeEpoch = (value: number) => { setCustomEpoch(value); setEpoch(value); };
+    const visitMoment = ({ target, date, speed = TIME_PRESETS.REALTIME, wide, noon, from }: Moment) => {
+        const entity = entities.find(({ label }) => label === target);
+        if (!entity) return;
+        changeEpoch(Date.parse(date) / 1000); setTimeScale(speed); setIsPaused(false);
+        // The scene moves to the new date first, and then sets off.
+        controllerRef.current?.visit(entity, Date.parse(date) / 1000, { wide, noon, from });
+    };
     const useCurrentDate = () => { setCustomEpoch(null); setEpoch(Date.now() / 1000); };
     const resetView = useCallback(() => controllerRef.current?.resetView(), []);
     const touchKey = useCallback((code: string, pressed: boolean) => controllerRef.current?.key(code, pressed), []);
@@ -167,7 +176,8 @@ export default function App() {
                                 entities={entities}
                                 currentSystem={currentSystem}
                                 lockedEntity={lockedEntity}
-                                onLockConfig={lockOnTarget}
+                                onLockConfig={entity => lockOnTarget(entity)}
+                                onMoment={visitMoment}
                                 onToggle={closeRadar}
                             />
 
@@ -247,7 +257,7 @@ export default function App() {
                         <JetControls enabled={jetEnabled} status={jetStatus}
                             onToggle={() => { if (!jetEnabled) setTelemetryCollapsed(false); setJetEnabled(value => !value); }} />
                         {lockedEntity && (showInfo
-                            ? <ObjectInfo entity={lockedEntity} onClose={() => { changeInfo(false); radarButtonRef.current?.focus(); }} />
+                            ? <ObjectInfo entity={lockedEntity} onView={wide => lockOnTarget(lockedEntity, { wide })} onClose={() => { changeInfo(false); radarButtonRef.current?.focus(); }} />
                             : <button type="button" className="info-toggle" data-ui onClick={() => changeInfo(true)}>Object information</button>)}
                         {diagnostics && <PerformancePanel snapshot={performanceSnapshot} onClose={() => { setDiagnostics(false); radarButtonRef.current?.focus(); }} />}
                         </aside>

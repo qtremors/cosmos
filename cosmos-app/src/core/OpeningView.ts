@@ -37,6 +37,8 @@ export class OpeningView {
         frameSunrise(camera, this.earth.getWorldPosition(this.last), radius, this.elapsed / DURATION);
     }
 
+    /** Whether the camera has reached its resting place. */
+    get settled(): boolean { return this.elapsed >= DURATION; }
     /** Stop the sunrise, for example to look around, but stay beside Earth. */
     hold(): void { this.elapsed = DURATION; }
     leave(): void { this.staying = false; }

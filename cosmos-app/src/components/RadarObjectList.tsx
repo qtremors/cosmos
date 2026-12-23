@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { EntityCategory, type EntityInfo } from '../core/Entity';
 import { SystemId } from '../core/SystemId';
+import type { Moment } from '../core/Moments';
+import { MomentsList } from './MomentsList';
 import { PanelToggle } from './PanelToggle';
 
 interface RadarObjectListProps {
@@ -10,6 +12,7 @@ interface RadarObjectListProps {
     lockedEntity?: EntityInfo | null;
     onLockConfig: (entity: EntityInfo) => void;
     onToggle: () => void;
+    onMoment: (moment: Moment) => void;
 }
 
 const GROUPS = [
@@ -27,7 +30,7 @@ const GROUPS = [
     { category: EntityCategory.EASTER_EGG, label: 'Other Objects' },
 ];
 
-export function RadarObjectList({ isOpen, entities, currentSystem, lockedEntity, onLockConfig, onToggle }: RadarObjectListProps) {
+export function RadarObjectList({ isOpen, entities, currentSystem, lockedEntity, onLockConfig, onToggle, onMoment }: RadarObjectListProps) {
     const panelRef = useRef<HTMLElement>(null);
     const [query, setQuery] = useState('');
     const [collapsed, setCollapsed] = useState(false);
@@ -61,6 +64,7 @@ export function RadarObjectList({ isOpen, entities, currentSystem, lockedEntity,
                 <input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Find an object…" />
             </label>
             <div className="panel-content">
+                <MomentsList query={query} onVisit={onMoment} />
                 <div className="object-category">
                     <div className="category-header">Navigation & Deep Space</div>
                     <div className="object-list">{destinations.filter(matches).map(renderObject)}</div>

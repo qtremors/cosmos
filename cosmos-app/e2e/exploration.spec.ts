@@ -221,9 +221,13 @@ test('pause freezes scene time while camera flight remains available', async ({ 
     await page.getByRole('button', { name: 'Close objects and settings' }).click();
     const profile = () => page.locator('[data-performance]').textContent().then(text => JSON.parse(text!));
     await expect.poll(async () => (await profile()).samples).toBeGreaterThan(20);
-    // The readout is renewed only now and then, and may still show a moment before the pause.
-    const old = await page.locator('[data-performance]').textContent();
-    await expect(page.locator('[data-performance]')).not.toHaveText(old!);
+    // The readout is renewed only now and then. The next one may have been measured before the pause, but not the one after it.
+    // Text assertions see nothing inside a script element, so compare its contents.
+    const readout = () => page.locator('[data-performance]').textContent();
+    for (let renewed = 0; renewed < 2; renewed++) {
+        const old = await readout();
+        await expect.poll(readout).not.toBe(old);
+    }
     const first = await profile();
     await page.locator('canvas').focus();
     await page.keyboard.down('w');
@@ -373,4 +377,28 @@ test('selecting a world flies there, and reduced motion skips the flight', async
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await visitMars();
     expect(await gap()).toBeLessThan(10_500);
+});
+
+test('a Moment sets the date and visits its world, and a comet offers a close and a whole view', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.addInitScript(() => localStorage.setItem('cosmos-quality', 'low'));
+    await page.goto('/?profile=1');
+    await page.getByRole('button', { name: 'Explore objects and settings' }).click();
+    await page.getByRole('searchbox', { name: 'Find an object' }).fill('1997');
+    await page.getByRole('button', { name: /Great Comet Hale-Bopp/ }).click();
+    await expect(page.locator('.simulation-date')).toContainText('1997-04-01');
+    await expect(page.locator('.stats-hud-title')).toHaveText('Locked: Hale-Bopp');
+    const distanceAu = async () => {
+        const data = JSON.parse((await page.locator('[data-performance]').textContent())!);
+        if (!data.lockedTargetPosition) return NaN;
+        return Math.hypot(...data.cameraPosition.map((value: number, index: number) => value - data.lockedTargetPosition[index])) / 200;
+    };
+    await expect.poll(distanceAu).toBeGreaterThan(0.1);
+    await page.getByRole('button', { name: 'Close-up', exact: true }).click();
+    await expect.poll(distanceAu).toBeLessThan(0.00001);
+    await page.getByRole('button', { name: 'Whole comet', exact: true }).click();
+    await expect.poll(distanceAu).toBeGreaterThan(0.1);
+    expect(errors).toEqual([]);
 });

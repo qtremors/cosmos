@@ -24,6 +24,10 @@ export interface EntityInfo {
     label: string;
     radius: number;
     viewDirection?: THREE.Vector3;
+    /** Nearest approach to the centre, in radii. */
+    closest?: number;
+    /** A view that takes in what surrounds the object. */
+    wide?: { label: string; radius: () => number };
     system: SystemId;
     isSystemProxy?: boolean;
     category: EntityCategory;

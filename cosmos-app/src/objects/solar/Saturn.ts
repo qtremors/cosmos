@@ -4,6 +4,8 @@ import { SceneAssets } from '../../core/SceneAssets';
 import { MAPS } from '../../core/SurfaceMap';
 import { kmToUnits } from '../../core/PhysicalScale';
 import { addRingShadow, type RingShadowUniforms } from '../../materials/PlanetSurface';
+import { WEATHER } from '../../materials/GiantWeather';
+import { AURORAS } from '../common/Aurora';
 import type { Moon } from '../common/Moon';
 import { AIR, Atmosphere } from '../common/Atmosphere';
 import { Planet } from '../common/Planet';
@@ -31,6 +33,8 @@ export class Saturn extends Planet {
         };
         addRingShadow(this.mesh.material, shadow);
         this.mesh.material.limbDarkening = 0.35;
+        this.addWeather(WEATHER.SATURN);
+        this.addAurora(AURORAS.SATURN);
         const inverse = new THREE.Matrix4();
         this.mesh.onBeforeRender = () => { shadow.uRingSun.value.set(0, 0, 0).applyMatrix4(inverse.copy(this.mesh.matrixWorld).invert()).normalize(); };
 

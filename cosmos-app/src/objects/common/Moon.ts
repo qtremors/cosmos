@@ -6,8 +6,9 @@ import { bodyState, bodyOrientation, orbitPoints } from '../../core/Ephemeris';
 import { SphereDetail } from '../../core/SphereDetail';
 import type { SurfaceMap } from '../../core/SurfaceMap';
 import { SHAPELESS, glintColor, type WorldParts } from '../../core/WorldDetail';
+import { SHAPES } from '../../materials/Shape';
 import { SURFACES } from '../../materials/MoonSurfaces';
-import { addGround, groundSeed } from '../../materials/PlanetSurface';
+import { addCloseGround, addGround, groundSeed } from '../../materials/PlanetSurface';
 import { SunlitMaterial } from '../../materials/SunlitMaterial';
 import { OrbitLine } from './OrbitLine';
 import { kmToUnits } from '../../core/PhysicalScale';
@@ -34,8 +35,8 @@ export class Moon extends THREE.Mesh<THREE.SphereGeometry, SunlitMaterial> {
             color: options.color ?? 0xffffff, map: options.map?.texture ?? null, roughness: 0.95, metalness: 0,
         }));
         this.name = options.name;
-        if (options.map) { this.material.bumpMap = options.map.texture; this.material.bumpScale = radius * 0.012; }
-        else if (!options.clouded) addGround(this.material, radius, { seed: groundSeed(options.name), ...SURFACES[options.name] });
+        if (options.map) { addCloseGround(this.material, radius, { seed: groundSeed(options.name), relief: 0.012, craters: 0.6 }); this.material.redLight = [0.10, 0.020, 0.007]; }
+        else if (!options.clouded) addGround(this.material, radius, { seed: groundSeed(options.name), shape: SHAPES[options.name], ...SURFACES[options.name] });
         this.radius = radius;
         this.parts = { spheres: [new SphereDetail(this, radius, SHAPELESS)], maps: options.map ? [options.map] : [], extras: [], color: glintColor(new THREE.Color(options.map?.info.average ?? options.color)) };
         this.distance = kmToUnits(data.axisKm!);

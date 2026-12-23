@@ -1,5 +1,6 @@
 import { Body, Vector, MakeTime, HelioState, GeoMoonState, JupiterMoons, RotationAxis, Rotation_EQJ_ECL, RotateState, RotateVector, type AstroTime, type StateVector } from 'astronomy-engine';
 import * as THREE from 'three';
+import comets from './CometElements.json';
 import elements from './SmallBodyElements.json';
 import { eccentricAnomaly } from './OrbitalMechanics';
 import { UNITS_PER_AU, KM_PER_AU, kmToUnits } from './PhysicalScale';
@@ -40,6 +41,11 @@ export function bodyState(name: string, time: number): PhysicalState {
         state = fromEquatorial(jovian[name.toLowerCase() as keyof typeof jovian]);
     } else if (name in elements.bodies) {
         state = keplerState(elements.bodies[name as keyof typeof elements.bodies], (t.tt - (elements.epoch - 2451545)) * 86400);
+    } else if (name in comets.comets) {
+        // Orbits change from one return to the next, so use the one measured or predicted closest to this date.
+        const day = t.tt + 2451545, sets = comets.comets[name as keyof typeof comets.comets];
+        const orbit = sets.reduce((best, next) => Math.abs(next.epoch - day) < Math.abs(best.epoch - day) ? next : best);
+        state = keplerState(orbit, (day - orbit.epoch) * 86400);
     } else state = fromEquatorial(HelioState(name as Body, t));
     states.set(name, state);
     return state;
@@ -87,7 +93,8 @@ export function orbitPoints(state: PhysicalState, mu = 132712440041.9394, segmen
     const x = e > 1e-7 ? eccentric.normalize() : r.clone().normalize();
     const y = new THREE.Vector3().crossVectors(h.clone().normalize(), x);
     return Array.from({ length: segments }, (_, i) => {
-        const angle = i / segments * Math.PI * 2;
+        // Long, thin orbits bend most beside the Sun, where they need the most points.
+        const even = i / segments * Math.PI * 2, angle = even - 0.96 * e * Math.sin(even);
         return x.clone().multiplyScalar(a * (Math.cos(angle) - e)).addScaledVector(y, a * Math.sqrt(1 - e * e) * Math.sin(angle)).multiplyScalar(kmToUnits(1));
     });
 }

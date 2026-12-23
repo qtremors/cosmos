@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { SceneAssets } from '../../core/SceneAssets';
 import { MAPS } from '../../core/SurfaceMap';
+import { WEATHER } from '../../materials/GiantWeather';
 import { Planet } from '../common/Planet';
 import { bandProfile } from '../common/PlanetRings';
 
@@ -11,6 +12,7 @@ export class Uranus extends Planet {
     constructor(assets = new SceneAssets()) {
         super('URANUS', assets, MAPS.URANUS, 0.8);
         this.mesh.material.limbDarkening = 0.4;
+        this.addWeather(WEATHER.URANUS);
         for (const name of ['Miranda', 'Ariel', 'Umbriel', 'Titania', 'Oberon']) this.addMoon({ name, color: 0xb5b5b0 });
         const innerKm = 41000, outerKm = 52000;
         this.addRings({

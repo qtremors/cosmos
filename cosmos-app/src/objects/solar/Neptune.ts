@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { SceneAssets } from '../../core/SceneAssets';
 import { MAPS } from '../../core/SurfaceMap';
+import { WEATHER } from '../../materials/GiantWeather';
 import { Planet } from '../common/Planet';
 import { bandProfile } from '../common/PlanetRings';
 
@@ -15,6 +16,7 @@ export class Neptune extends Planet {
     constructor(assets = new SceneAssets()) {
         super('NEPTUNE', assets, MAPS.NEPTUNE, 0.8);
         this.mesh.material.limbDarkening = 0.4;
+        this.addWeather(WEATHER.NEPTUNE);
         this.addMoon({ name: 'Triton', color: 0xb5b5b0 });
         const innerKm = 40000, outerKm = 64000;
         this.addRings({

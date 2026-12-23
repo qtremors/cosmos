@@ -2,11 +2,24 @@
 
 > **Project:** Cosmos
 >
-> **Version:** 0.1.4
+> **Version:** 0.1.5
 >
 > **Last Updated:** 2026-12-23
 
 ---
+
+## [0.1.5] - 2026-12-23
+
+- Grow heads, dust tails and blue ion tails on comets as they near the Sun, and give their nuclei irregular shapes. Encke, 67P, Hale-Bopp and NEOWISE join Halley.
+- Follow comets with a separate orbit for every return, so that they pass the Sun on the recorded dates.
+- Add Moments to the object list: thirteen dates to jump to, from the first Moon landing to Halley's return in 2061.
+- Switch between a close-up and a wide view of comets and of planets with their moons.
+- Move the clouds of the giant planets, faster than in reality so that it shows. Jupiter's Great Red Spot turns, Saturn has its polar hexagon, and Neptune its true pale blue with a dark spot and white clouds.
+- Light auroras on Earth, Jupiter and Saturn, and lightning on Earth's night side.
+- Turn the Moon copper red in a total eclipse.
+- Come down close to the ground of solid worlds, which show ever smaller craters, dunes and ice grain on the way. Zoom and drag slow down near the surface.
+- Prepare the shaders of worlds while the view rests, which shortens the pause on arrival.
+- Smooth the edges of ring shadows, and keep thin ring dust from darkening what lies behind it.
 
 ## [0.1.4] - 2026-12-23
 

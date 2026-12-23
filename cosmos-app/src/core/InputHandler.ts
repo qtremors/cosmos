@@ -34,6 +34,8 @@ export interface LockTarget {
     mesh: THREE.Object3D;
     entityId?: string;
     distance: number;
+    /** Nearest approach to the centre, in radii. */
+    closest?: number;
     isTop: boolean;
     theta: number;
     phi: number;
@@ -251,9 +253,11 @@ export function applyInputToCamera(
         lockTarget.mesh.getWorldPosition(targetPos);
 
         // Apply zoom
-        lockTarget.distance *= Math.exp(THREE.MathUtils.clamp(zoomDistance * 0.08, -1, 1));
+        // Zoom changes the height above the surface, so the approach slows down with it.
+        const radius = Cosmos.getObjectRadius(lockTarget.mesh);
+        lockTarget.distance = radius + Math.max(lockTarget.distance - radius, radius * 0.01) * Math.exp(THREE.MathUtils.clamp(zoomDistance * 0.08, -1, 1));
 
-        const minD = Cosmos.getObjectRadius(lockTarget.mesh) * 1.5;
+        const minD = radius * (lockTarget.closest ?? 1.5);
         lockTarget.distance = Math.max(minD, lockTarget.distance);
 
         // Apply orbital rotation from mouse/keyboard
@@ -264,8 +268,10 @@ export function applyInputToCamera(
         if (input.pitchDown) lockTarget.phi = Math.max(-Math.PI / 2 + 0.1, lockTarget.phi - orbitSpeed);
 
         // Apply mouse orbit
-        lockTarget.theta -= orbitX * 2.0;
-        lockTarget.phi = Math.max(-Math.PI / 2 + 0.1, Math.min(Math.PI / 2 - 0.1, lockTarget.phi + orbitY * 2.0));
+        // Close to the ground a small turn already covers a long way.
+        const reach = THREE.MathUtils.clamp((lockTarget.distance - radius) / (radius * 0.5), 0.06, 1);
+        lockTarget.theta -= orbitX * 2.0 * reach;
+        lockTarget.phi = Math.max(-Math.PI / 2 + 0.1, Math.min(Math.PI / 2 - 0.1, lockTarget.phi + orbitY * 2.0 * reach));
 
         // Apply gamepad right stick for orbit
         if (gamepad) {

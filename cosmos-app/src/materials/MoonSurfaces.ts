@@ -229,6 +229,13 @@ const phobos: Paint = (place, color, footprint) => {
     return color.mul(rough(place.mul(3.3)).mul(0.1).add(1)).mul(cut.mul(-0.24).add(1));
 };
 
+/** Black, tarry dust with a little ice showing where it has slipped. */
+const soot: Paint = (place, color) => {
+    const patches = rough(place.mul(3.1).add(13)).toVar();
+    return mix(color.mul(patches.mul(0.22).add(1.5)), vec3(0.34, 0.36, 0.38), smoothstep(1.05, 1.5, patches).mul(0.6));
+};
+const COMET_GROUND = { relief: 0.4, paint: soot };
+
 /** Marks of each world. Anything not listed is plain, cratered ground. */
 export const SURFACES: Readonly<Record<string, Omit<Ground, 'seed'>>> = {
     Io: { relief: 0, paint: io },
@@ -254,4 +261,5 @@ export const SURFACES: Readonly<Record<string, Omit<Ground, 'seed'>>> = {
     Eris: { relief: 0.4, paint: eris },
     Haumea: { relief: 0.4, paint: haumea },
     Makemake: { relief: 0.35, paint: makemake },
+    Halley: COMET_GROUND, Encke: COMET_GROUND, 'Churyumov-Gerasimenko': COMET_GROUND, 'Hale-Bopp': COMET_GROUND, NEOWISE: COMET_GROUND,
 };

@@ -1,19 +1,20 @@
-import { Fn, If, cross, dot, exp, float, length, max, mix, positionGeometry, pow, smoothstep, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, If, abs, cross, dot, exp, float, floor, fract, length, max, mix, positionGeometry, pow, sin, smoothstep, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
 import type { TextureNode, UniformNode } from 'three/webgpu';
 import { fineDetail } from '../core/Detail';
 import type { LocalLightUniforms } from '../core/LocalLight';
-import { airColumn, snoise, type Float } from './functions';
+import { airColumn, hash3, snoise, type Float } from './functions';
 
 export type EarthUniforms = {
     /** Aid that brightens the dark side. */
     uFill: UniformNode<'float'>;
+    uTime: UniformNode<'float'>;
     uScaleHeight: UniformNode<'float'>; uGas: UniformNode<'vec3'>;
     uDayTexture: TextureNode; uNightTexture: TextureNode; uCloudTexture: TextureNode;
     /** Red: terrain height. Green: water. */
     uSurfaceTexture: TextureNode;
 };
 
-export const earthSurface = ({ uCamera, uSun, uSunlight, uFill, uScaleHeight, uGas, uDayTexture, uNightTexture, uCloudTexture, uSurfaceTexture }: LocalLightUniforms & EarthUniforms, sunVisible: Float) => Fn(() => {
+export const earthSurface = ({ uCamera, uSun, uSunlight, uFill, uTime, uScaleHeight, uGas, uDayTexture, uNightTexture, uCloudTexture, uSurfaceTexture }: LocalLightUniforms & EarthUniforms, sunVisible: Float) => Fn(() => {
     const at = uv().toVar();
     const up = varying(positionGeometry.normalize()).normalize().toVar();
     const cosLatitude = max(length(up.xz), 0.02).toVar();
@@ -65,6 +66,16 @@ export const earthSurface = ({ uCamera, uSun, uSunlight, uFill, uScaleHeight, uG
     // The map tints dark land blue; only the lights themselves are warm.
     const city = smoothstep(0.004, 0.09, lights.r.sub(lights.g.mul(0.5)));
     color.addAssign(vec3(1, 0.62, 0.28).mul(city).mul(2.4).mul(smoothstep(-0.16, 0, sunHeight).oneMinus()).mul(cloud.mul(0.85).oneMinus()));
+    // Lightning flickers inside thick clouds between the tropics.
+    If(fineDetail.and(sunHeight.lessThan(0)).and(cloud.greaterThan(0.3)).and(abs(up.y).lessThan(0.6)), () => {
+        const cell = floor(up.mul(17)).toVar(), storm = hash3(cell.add(60)).toVar();
+        const beat = uTime.mul(storm.y.mul(0.5).add(0.5)).toVar(), flash = hash3(vec3(floor(beat), storm.z.mul(50), storm.x.mul(90))).toVar();
+        If(storm.x.greaterThan(0.72).and(flash.x.greaterThan(0.86)), () => {
+            const since = fract(beat).toVar(), centre = cell.add(flash.zyx.mul(0.5).add(0.25)).div(17).normalize();
+            const flicker = exp(since.mul(-9)).mul(smoothstep(-0.2, 0.6, sin(since.mul(70))));
+            color.addAssign(vec3(0.62, 0.72, 1).mul(exp(length(up.sub(centre)).mul(-85))).mul(flicker).mul(cloud).mul(2.2).mul(smoothstep(0, -0.1, sunHeight)));
+        });
+    });
     color.addAssign(mix(day, vec3(0.7), cloud).mul(uFill).mul(0.2));
     return vec4(color, 1);
 })();

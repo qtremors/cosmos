@@ -23,6 +23,7 @@ class FakeRenderer {
         scene.updateMatrixWorld(true); camera.updateMatrixWorld(true);
         if (camera instanceof THREE.PerspectiveCamera) probe.camera = camera;
     }
+    async compileAsync() {}
     async dispose() { probe.disposed = true; }
 }
 const create = (settings: SceneOptions) => createSceneController(mount, settings, new FakeRenderer() as unknown as WebGPURenderer);
@@ -84,6 +85,19 @@ it('flies to a selected world instead of cutting to it, and can be steered on th
     expect(travelled).toBeLessThan(start.distanceTo(probe.camera!.position) * 1.01);
     expect(gap()).toBeCloseTo(3, 1);
     expect(options.onLock).toHaveBeenLastCalledWith(expect.objectContaining({ label: 'Mars' }));
+});
+
+it('sets the date of a visit and arrives where the world is on that day', async () => {
+    const { world, gap } = await startLocked('Halley');
+    const before = world.mesh.position.length();
+    controller!.visit(world, Date.parse('1986-03-01') / 1000, { wide: true });
+    for (let i = 0; i < 500; i++) step();
+    expect(world.mesh.position.length()).toBeLessThan(before / 20);
+    // Far enough back for the tails.
+    expect(gap() * world.radius).toBeCloseTo(world.wide!.radius() * 3, 1);
+    controller!.lock(world);
+    for (let i = 0; i < 500; i++) step();
+    expect(gap()).toBeCloseTo(3, 1);
 });
 
 it('hands over in mid-flight when a movement key is pressed', async () => {

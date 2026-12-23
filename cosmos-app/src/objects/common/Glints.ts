@@ -10,7 +10,7 @@ const ALBEDO: Record<string, number> = {
     Mercury: 0.142, Venus: 0.689, Earth: 0.434, Mars: 0.17, Jupiter: 0.538, Saturn: 0.499, Uranus: 0.488, Neptune: 0.442, Pluto: 0.52,
     Moon: 0.12, Phobos: 0.071, Deimos: 0.068, Io: 0.63, Europa: 0.67, Ganymede: 0.43, Callisto: 0.17, Titan: 0.22, Enceladus: 1.38, Mimas: 0.96,
     Tethys: 1.23, Dione: 1, Rhea: 0.95, Iapetus: 0.3, Miranda: 0.32, Ariel: 0.53, Umbriel: 0.26, Titania: 0.35, Oberon: 0.31, Triton: 0.76,
-    Charon: 0.41, Ceres: 0.09, Eris: 0.96, Haumea: 0.66, Makemake: 0.82, Halley: 0.04,
+    Charon: 0.41, Ceres: 0.09, Eris: 0.96, Haumea: 0.66, Makemake: 0.82, Halley: 0.04, Encke: 0.05, 'Churyumov-Gerasimenko': 0.06, 'Hale-Bopp': 0.04, NEOWISE: 0.04,
 };
 const SUN_MAGNITUDE = -26.74;
 

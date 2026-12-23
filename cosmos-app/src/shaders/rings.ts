@@ -53,5 +53,6 @@ export const planetRings = ({ uCamera, uSun, uSunlight, uRadius, uFlattening, uF
 
     const albedo = mix(color, uTint.rgb.mul(dot(color, LUMINANCE)), uTint.a);
     const light = albedo.mul(lit).mul(mix(back, onward, uForward)).mul(uSunlight).mul(sunlit);
-    return vec4(light, exp(depth.negate().div(viewHeight)).oneMinus());
+    // Dust far too thin to hide anything is drawn brighter than it is, but not darker.
+    return vec4(light, exp(depth.negate().div(viewHeight)).oneMinus().mul(uForward.oneMinus()));
 })();

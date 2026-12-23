@@ -27,7 +27,8 @@ Use the radar to search for objects and travel directly to them. Open Settings t
 
 ## Features
 
-- **Solar System:** Explore eight planets, five recognised dwarf planets, 21 moons, Halley's nucleus, and representative asteroid and Kuiper belts at a consistent physical scale.
+- **Solar System:** Explore eight planets, five recognised dwarf planets, 21 moons, five comets that grow tails near the Sun, and representative asteroid and Kuiper belts at a consistent physical scale.
+- **Moments:** Jump to eclipses, comet returns and spacecraft visits from 1969 to 2061.
 - **Dated simulation:** Start at the current UTC date, choose another date, accelerate time, or pause. Object information includes astronomical facts and source links.
 - **Space flight:** Navigate with keyboard, mouse, gamepad, or touch controls. Select an object to fly there and orbit it, or return to the Solar System overview.
 - **Fictional destinations:** Visit Quantumania, Arishem, Alien X, the black hole, and other easter eggs. Turn off Fictional extras for an astronomy-only view.

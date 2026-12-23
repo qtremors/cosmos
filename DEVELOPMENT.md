@@ -2,7 +2,7 @@
 
 > Setup, architecture, implementation conventions, and verification guidance.
 
-**Version:** 0.1.4 | **Last Updated:** 2026-12-23
+**Version:** 0.1.5 | **Last Updated:** 2026-12-23
 
 ## Table of Contents
 
@@ -89,6 +89,8 @@ React owns interface state. Three.js owns the scene graph, animation loop, input
 | `InputHandler.ts` | Integrate keyboard, mouse, touch-button, and gamepad input |
 | `Entity.ts` / `SystemManager.ts` | Define entity metadata and identify the active destination |
 | `WorldDetail.ts` | Choose each world's geometry, picture or point of light from its size on screen |
+| `WarmUp.ts` | Compile the shaders of worlds before they are first drawn |
+| `Moments.ts` | List the dates and places that the Moments section offers |
 | `AdaptiveResolution.ts` | Trade drawing resolution for smooth motion |
 | `Performance.ts` | Collect bounded timing samples and resource estimates |
 
@@ -118,7 +120,13 @@ Automatic exposure reaches hundreds of times near the outer planets. Wrap unlit 
 
 ### Planets
 
-`Atmosphere.ts` draws scattered sunlight in a shell around a body, and `PlanetRings.ts` lights rings from a radial profile. Both work in the planet's own flattened frame, using the camera and Sun positions that `LocalLight.ts` calculates on the CPU: GPU floats are too coarse for a planet's detail at interplanetary coordinates. `PlanetSurface.ts` adds limb darkening, ring shadows and craters to standard materials. `MoonSurfaces.ts` paints the moons and dwarf planets that have no map; +x faces the planet, +y is north and +z leads along the orbit.
+`Atmosphere.ts` draws scattered sunlight in a shell around a body, and `PlanetRings.ts` lights rings from a radial profile. Both work in the planet's own flattened frame, using the camera and Sun positions that `LocalLight.ts` calculates on the CPU: GPU floats are too coarse for a planet's detail at interplanetary coordinates. `PlanetSurface.ts` adds limb darkening, ring shadows and craters to standard materials. `addCloseGround` there adds detail finer than a map as the camera descends; each layer starts only when it is wider than a few pixels. `Shape.ts` moves the vertices of irregular bodies and works out their slopes per pixel. `MoonSurfaces.ts` paints the moons and dwarf planets that have no map; +x faces the planet, +y is north and +z leads along the orbit.
+
+`GiantWeather.ts` drifts a cloud map along its latitudes. Two copies, half a period apart, fade into each other so that the map never stretches far. `Aurora.ts` hangs ribbons around the magnetic poles in the vertex shader.
+
+`Comet.ts` scales a comet's activity with its distance to the Sun and aims its tails; `shaders/comet.ts` marches through them. `python scripts/build_comets.py` fetches the orbits again from JPL Horizons.
+
+Decorative motion takes its clock from the controller's `elapsedTime`, which stops with Pause.
 
 `installSolarOcclusion` adds eclipses to any material with an `eclipses` property. `SunlitMaterial` has one and dims its own sunlight; a `CustomMaterial` opts in by multiplying its light by an `Eclipses` node and assigning it to `eclipses`.
 
@@ -129,6 +137,7 @@ Automatic exposure reaches hundreds of times near the outer planets. Wrap unlit 
 - `SphereDetail.ts` picks one of five spheres, from 16 to 256 segments. Below half a pixel the sphere is not drawn. It hides the material and not the mesh, because labels and moons hang from the mesh.
 - `SurfaceMap.ts` loads a picture from a radius of 4 pixels, and releases it after 20 seconds below 1.5 pixels. Until then the world has the picture's average colour. Add new pictures to its `MAPS` table.
 - `Glints.ts` draws a world without a shape as a point of light, with a magnitude from its size, albedo, phase and distances.
+- `WarmUp.ts` compiles one world at a time while the camera rests, and a chosen destination at once. A new world that implements `DetailedWorld` is included.
 
 A new world takes part by having `parts` that list its spheres, maps and other meshes.
 

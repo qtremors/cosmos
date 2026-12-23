@@ -27,6 +27,16 @@ describe('elapsed-time camera controls', () => {
         expect(simulate(120, mode)).toBeCloseTo(baseline, 6);
     });
 
+    it('comes down close over solid ground, but keeps its distance elsewhere', () => {
+        const approach = (closest?: number) => {
+            const camera = new THREE.PerspectiveCamera(), lock: LockTarget = { mesh: new THREE.Mesh(new THREE.SphereGeometry(1)), distance: 3, theta: 0, phi: 0, isTop: false, closest };
+            for (let frame = 0; frame < 600; frame++) applyInputToCamera(camera, createInputState(), 1 / 60, { x: 0, y: 0 }, { current: -5 }, lock, null);
+            return lock.distance;
+        };
+        expect(approach()).toBeCloseTo(1.5, 6);
+        expect(approach(1.05)).toBeCloseTo(1.05, 6);
+    });
+
     it('keeps boost held when one of two Shift keys is released', () => {
         const input = createInputState();
         updateInputKey(input, 'ShiftLeft', true);

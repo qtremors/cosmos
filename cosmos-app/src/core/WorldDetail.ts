@@ -10,6 +10,8 @@ export interface WorldParts {
     maps: SurfaceMap[];
     /** Rings and similar, which appear and disappear with the world. */
     extras: THREE.Mesh<THREE.BufferGeometry, THREE.Material>[];
+    /** Lights around the poles, visible only from nearby. */
+    aurora?: THREE.Object3D;
     /** Colour from afar. */
     color: THREE.Color;
 }
@@ -25,6 +27,9 @@ export function glintColor(color: THREE.Color): THREE.Color {
 
 /** Half a pixel across, a world is only a point of light. */
 export const SHAPELESS = 0.5;
+
+/** Radius in pixels at which auroras are worth drawing. */
+const AURORA_FROM = 40;
 
 /** Matches what each world costs to its size on screen: triangles, pictures and whether to draw it at all. */
 export class WorldDetail {
@@ -43,6 +48,7 @@ export class WorldDetail {
             const { spheres, maps, extras, color } = world.parts;
             for (const sphere of spheres) sphere.show(pixels);
             for (const extra of extras) extra.material.visible = pixels > SHAPELESS;
+            if (world.parts.aurora) world.parts.aurora.visible = pixels > AURORA_FROM;
             for (const map of maps) map.follow(pixels, delta);
             glints.mark(world.name, color, world.radius, place, pixels);
         }

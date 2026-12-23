@@ -1,7 +1,8 @@
-import { Fn, If, abs, cameraViewMatrix, dot, float, floor, fract, fwidth, length, materialColor, max, min, mix, modelNormalMatrix, normalViewGeometry, positionGeometry, pow, property, smoothstep, step, vec2, vec3, vec4, Loop } from 'three/tsl';
+import { Fn, If, abs, bumpMap, cameraViewMatrix, cos, dot, float, floor, fract, fwidth, length, materialColor, max, min, mix, modelNormalMatrix, normalViewGeometry, positionGeometry, pow, property, sin, smoothstep, step, texture, uv, vec2, vec3, vec4, Loop } from 'three/tsl';
 import type { TextureNode, UniformNode } from 'three/webgpu';
 import { fineDetail } from '../core/Detail';
-import { hash3, snoise, type Float, type Vec3 } from '../shaders/functions';
+import { hash3, snoise, type Float, type Vec3, type Vec4 } from '../shaders/functions';
+import type { Shape } from './Shape';
 import type { SunlitMaterial } from './SunlitMaterial';
 
 export interface RingShadowUniforms { uRingSun: UniformNode<'vec3'>; uRingExtent: UniformNode<'vec2'>; uRingProfile: TextureNode }
@@ -12,7 +13,9 @@ export function addRingShadow(material: SunlitMaterial, { uRingSun, uRingExtent,
         const light = float(1).toVar();
         const along = positionGeometry.y.negate().div(uRingSun.y).toVar();
         const where = length(positionGeometry.xz.add(uRingSun.xz.mul(along))).sub(uRingExtent.x).div(uRingExtent.y.sub(uRingExtent.x)).toVar();
-        const opacity = uRingProfile.sample(vec2(where, 0.5)).a;
+        // Fade over the last pixels, so that the edges of the shadow are smooth.
+        const soft = fwidth(where).mul(1.5).clamp(1e-4, 0.2).toVar();
+        const opacity = uRingProfile.sample(vec2(where, 0.5)).a.mul(smoothstep(0, soft, where)).mul(smoothstep(0, soft, where.oneMinus()));
         If(along.greaterThan(0).and(where.greaterThan(0)).and(where.lessThan(1)), () => {
             light.assign(pow(min(opacity, 0.985).oneMinus(), max(abs(uRingSun.y), 0.05).reciprocal()));
         });
@@ -56,6 +59,61 @@ const craters = Fn(([p, amount]: [Vec3, Float]) => {
     return ground;
 }).setLayout({ name: 'craters', type: 'vec4', inputs: [{ name: 'p', type: 'vec3' }, { name: 'amount', type: 'float' }] });
 
+/** Layers of craters finer than any map, from hundreds of kilometres down to a few, each drawn only once it is large enough to see. */
+const closeCraters = (local: Vec3, footprint: Float, seed: number, scales: readonly number[], amount: number): Vec4 => {
+    const slope = vec4(0).toVar();
+    scales.forEach((scale, index) => {
+        // A cell at least this many pixels wide holds craters worth drawing.
+        const pixels = footprint.mul(scale).toVar();
+        If(pixels.lessThan(0.09), () => {
+            slope.addAssign(craters(local.mul(scale).add(seed + index * 17), float(amount)).mul(vec4(1, 1, 1, 1 / scale)).mul(smoothstep(0.03, 0.09, pixels).oneMinus()));
+        });
+    });
+    return slope;
+};
+
+export interface CloseGround {
+    seed: number;
+    /** Height of the map's own markings, as a share of the radius. */
+    relief: number;
+    /** Share of places with a crater. */
+    craters: number;
+    /** Strength of the added craters. */
+    depth?: number;
+    /** Strength of long, low dunes. */
+    dunes?: number;
+}
+
+/** Ground that keeps showing more as the camera comes down to it, beyond what the map can hold. */
+export function addCloseGround(material: SunlitMaterial, radius: number, { seed, relief, craters: amount, depth = 1, dunes = 0 }: CloseGround): void {
+    const picture = texture(material.map!), local = positionGeometry.div(radius), added = property('vec4', 'closeRelief');
+    material.map = null;
+    material.colorNode = Fn(() => {
+        const footprint = length(fwidth(local)).toVar(), color = picture.sample(uv()).rgb.toVar();
+        added.assign(vec4(0));
+        If(fineDetail.and(footprint.lessThan(0.0035)), () => {
+            const near = smoothstep(0.0035, 0.0012, footprint).toVar();
+            added.assign(closeCraters(local, footprint, seed, [42, 130, 400, 1250], amount).mul(depth));
+            const grain = snoise(local.mul(120).add(seed)).mul(0.05).add(snoise(local.mul(390)).mul(0.06).mul(smoothstep(0.0016, 0.0005, footprint))).add(snoise(local.mul(1300)).mul(0.06).mul(smoothstep(0.0005, 0.00015, footprint))).toVar();
+            if (dunes) {
+                // Crests lie across a wind that turns from place to place.
+                const wind = snoise(local.mul(5).add(seed)).mul(1.4).toVar(), across = vec3(cos(wind), 0.35, sin(wind)).normalize().toVar();
+                const crest = sin(dot(local, across).mul(900).add(snoise(local.mul(60)).mul(3))).toVar();
+                const sand = smoothstep(0.1, 0.7, snoise(local.mul(9).add(40))).mul(smoothstep(0.0011, 0.0004, footprint)).mul(dunes).toVar();
+                added.addAssign(vec4(across.mul(cos(crest)).mul(crest).mul(sand).mul(0.35), 0));
+                grain.addAssign(crest.mul(sand).mul(0.05));
+            }
+            color.mulAssign(grain.mul(near).add(1).add(added.w.mul(18).clamp(-0.22, 0.12)));
+        });
+        return color;
+    })();
+    material.normalNode = Fn(() => {
+        const base = (bumpMap(picture, float(radius * relief)) as unknown as Vec3).toVar(), upward = local.normalize();
+        const slope = added.xyz.sub(upward.mul(dot(added.xyz, upward)));
+        return base.sub(cameraViewMatrix.mul(vec4(modelNormalMatrix.mul(slope), 0)).xyz.mul(0.85)).normalize();
+    })();
+}
+
 /** A named impact large enough to shape its world. */
 export interface Basin { at: readonly [number, number, number]; size: number; depth?: number }
 
@@ -64,6 +122,8 @@ export interface Ground {
     /** Strength of the generic craters; 0 for young, smooth ground. */
     relief?: number;
     basins?: readonly Basin[];
+    /** Outline of a body that is not round. */
+    shape?: Shape;
     /** Colours the ground. Places lie on a sphere of radius 1; `footprint` is the width of a pixel there. */
     paint?: (place: Vec3, color: Vec3, footprint: Float) => Vec3;
 }
@@ -72,7 +132,9 @@ export interface Ground {
  * Ground for worlds without a global map. Craters and mottling are an illustration of texture; basins and paint
  * add the features a world is known for. Positions are taken in the body's own frame.
  */
-export function addGround(material: SunlitMaterial, radius: number, { seed, relief: strength = 1, basins = [], paint }: Ground): void {
+export function addGround(material: SunlitMaterial, radius: number, { seed, relief: strength = 1, basins = [], shape, paint }: Ground): void {
+    if (shape) material.positionNode = shape.position;
+    const base = shape?.normal ?? normalViewGeometry;
     const local = positionGeometry.div(radius);
     const shaped = strength > 0 || basins.length > 0;
     // Worked out with the colour, then used again for the normal.
@@ -89,6 +151,7 @@ export function addGround(material: SunlitMaterial, radius: number, { seed, reli
             If(fineDetail.and(footprint.lessThan(0.02)), () => {
                 slope.addAssign(craters(ground.mul(19).add(23), 0.65).mul(vec4(0.6, 0.6, 0.6, 0.05)).mul(smoothstep(0.006, 0.02, footprint).oneMinus()));
             });
+            If(fineDetail.and(footprint.lessThan(0.0016)), () => { slope.addAssign(closeCraters(local, footprint, seed, [57, 170, 510, 1500], 0.6).mul(0.8)); });
             slope.mulAssign(strength);
         }
         for (const { at, size, depth = 1 } of basins) {
@@ -97,16 +160,21 @@ export function addGround(material: SunlitMaterial, radius: number, { seed, reli
         }
         relief.assign(slope);
         const mottle = snoise(ground.mul(1.4)).mul(0.20).add(snoise(ground.mul(4.5)).mul(0.11)).add(snoise(ground.mul(15)).mul(0.06)).toVar();
+        If(fineDetail.and(footprint.lessThan(0.0035)), () => {
+            const near = smoothstep(0.0035, 0.0012, footprint), nearer = smoothstep(0.0011, 0.0004, footprint);
+            mottle.addAssign(snoise(ground.mul(90)).mul(0.13).mul(near).add(snoise(ground.mul(310)).mul(0.13).mul(nearer)).add(snoise(ground.mul(1000)).mul(0.10).mul(smoothstep(0.0004, 0.00012, footprint))));
+        });
         // Painted ground has markings of its own.
         const shade = mottle.mul(paint ? 0.45 : 1).add(0.92).add(slope.w.mul(1.2)).clamp(0.4, 1.35);
         // Ice would otherwise burn out to plain white in direct sunlight.
         return (paint ? paint(local.toVar(), materialColor.rgb, footprint).mul(0.62) : materialColor.rgb).mul(shade);
     })();
+    if (!shaped && shape) material.normalNode = base;
     if (shaped) material.normalNode = Fn(() => {
         // Tilt the surface by its slope, measured in the body's own frame.
         const upward = local.normalize();
         const slope = relief.xyz.sub(upward.mul(dot(relief.xyz, upward)));
         const tilt = cameraViewMatrix.mul(vec4(modelNormalMatrix.mul(slope), 0)).xyz;
-        return normalViewGeometry.sub(tilt.mul(0.75)).normalize();
+        return base.sub(tilt.mul(0.75)).normalize();
     })();
 }

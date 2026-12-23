@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { SceneAssets } from '../../core/SceneAssets';
 import { MAPS } from '../../core/SurfaceMap';
+import { WEATHER } from '../../materials/GiantWeather';
+import { AURORAS } from '../common/Aurora';
 import type { Moon } from '../common/Moon';
 import { Planet } from '../common/Planet';
 import { bandProfile } from '../common/PlanetRings';
@@ -10,6 +12,8 @@ export class Jupiter extends Planet {
     constructor(assets = new SceneAssets()) {
         super('JUPITER', assets, MAPS.JUPITER, 0.8);
         this.mesh.material.limbDarkening = 0.3;
+        this.addWeather(WEATHER.JUPITER);
+        this.addAurora(AURORAS.JUPITER);
         // A thin halo and main ring of dust, best seen looking back towards the Sun.
         const innerKm = 90000, outerKm = 131000;
         this.addRings({

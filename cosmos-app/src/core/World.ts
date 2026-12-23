@@ -7,6 +7,7 @@ import { SystemRenderer } from './SystemRenderer';
 import { kmToUnits } from './PhysicalScale';
 import { installSolarOcclusion } from './SolarOcclusion';
 import { BODY_DATA } from './BodyData';
+import { COMETS, Comet } from '../objects/solar/Comet';
 import { DwarfPlanet } from '../objects/solar/DwarfPlanet';
 import { Sun } from '../objects/solar/Sun';
 import { SunBeacon } from '../objects/solar/SunBeacon';
@@ -33,6 +34,9 @@ import { WorldDetail, isDetailed } from './WorldDetail';
 import { placeInterstellarPair } from './InterstellarLayout';
 
 /** Builds independently lit systems; all resources are owned by the scene controller. */
+/** Comets cross the whole system, so their guides stay fainter than those of the planets. */
+const COMET_GUIDE = 0.08;
+
 export function createWorld(scene: THREE.Scene, assets: SceneAssets) {
     const sunLight = new THREE.PointLight(
         Cosmos.LIGHTING.SUN_COLOR,
@@ -150,9 +154,9 @@ export function createWorld(scene: THREE.Scene, assets: SceneAssets) {
     scene.add(quantumania);
 
     // ORBIT PATHS (Layer 1)
-    const dwarfPlanets = [new DwarfPlanet('Ceres', 0x99918a), new DwarfPlanet('Eris', 0xebe7df), new DwarfPlanet('Haumea', 0xd7d2c4), new DwarfPlanet('Makemake', 0xb9a08b), new DwarfPlanet('Halley', 0x6c6560)];
+    const dwarfPlanets = [new DwarfPlanet('Ceres', 0x99918a), new DwarfPlanet('Eris', 0xebe7df), new DwarfPlanet('Haumea', 0xd7d2c4), new DwarfPlanet('Makemake', 0xb9a08b), new Comet('Halley', 0x55504c), new Comet('Encke', 0x57514b), new Comet('Churyumov-Gerasimenko', 0x5b5652), new Comet('Hale-Bopp', 0x57524e), new Comet('NEOWISE', 0x5a534d)];
     for (const dwarf of dwarfPlanets) { dwarf.traverse(child => child.layers.set(1)); scene.add(dwarf); }
-    const orbitPaths = ['Mercury', 'Venus', 'Earth', 'Mars', 'Jupiter', 'Saturn', 'Uranus', 'Neptune', 'Pluto', ...dwarfPlanets.map(dwarf => dwarf.name)].map(name => new OrbitPath(name));
+    const orbitPaths = ['Mercury', 'Venus', 'Earth', 'Mars', 'Jupiter', 'Saturn', 'Uranus', 'Neptune', 'Pluto', ...dwarfPlanets.map(dwarf => dwarf.name)].map(name => new OrbitPath(name, name in COMETS ? COMET_GUIDE : undefined));
     orbitPaths.forEach(path => {
         path.layers.set(1);
         scene.add(path);
@@ -203,11 +207,19 @@ export function createWorld(scene: THREE.Scene, assets: SceneAssets) {
         if (entity.label === 'Saturn') entity.radius = kmToUnits(140180); // Out to the F ring.
         if (entity.isSystemProxy) entity.radius = 4000;
     }
+    const orbitOf = (name: string) => () => kmToUnits(BODY_DATA[name].axisKm!) * 0.85;
+    const wide: Record<string, EntityInfo['wide']> = {
+        Earth: { label: 'With the Moon', radius: orbitOf('Moon') }, Mars: { label: 'With its moons', radius: orbitOf('Deimos') },
+        Jupiter: { label: 'With its moons', radius: orbitOf('Callisto') }, Saturn: { label: 'With Titan', radius: orbitOf('Titan') },
+        Uranus: { label: 'With its moons', radius: orbitOf('Oberon') }, Neptune: { label: 'With Triton', radius: orbitOf('Triton') },
+        Pluto: { label: 'With Charon', radius: orbitOf('Charon') },
+    };
+    for (const entity of solarSystemEntities) entity.wide = wide[entity.label];
     const extraMoons = [...mars.moons, ...jupiter.moons.filter(moon => moon !== jupiter.europa), ...saturn.moons.filter(moon => moon !== saturn.titan), ...uranus.moons, ...neptune.moons];
     for (const moon of extraMoons) {
         solarSystemEntities.push({ mesh: moon, id: `${moon.name.toLowerCase()}-blip`, label: moon.name, color: '#ddd', radius: moon.radius, system: SystemId.SOLAR_SYSTEM, category: EntityCategory.MOON });
     }
-    for (const dwarf of dwarfPlanets) solarSystemEntities.push({ mesh: dwarf, id: `${dwarf.name.toLowerCase()}-blip`, label: dwarf.name, color: '#bcb4a3', radius: dwarf.radius, system: SystemId.SOLAR_SYSTEM, category: dwarf.name === 'Halley' ? EntityCategory.COMET : EntityCategory.DWARF_PLANET });
+    for (const dwarf of dwarfPlanets) solarSystemEntities.push({ mesh: dwarf, id: `${dwarf.name.toLowerCase()}-blip`, label: dwarf.name, color: '#bcb4a3', radius: dwarf.radius, system: SystemId.SOLAR_SYSTEM, category: dwarf instanceof Comet ? EntityCategory.COMET : EntityCategory.DWARF_PLANET, ...(dwarf instanceof Comet && { wide: { label: 'Whole comet', radius: () => dwarf.extent } }) });
 
     solarSystemEntities.push({ mesh: kuiperBelt, id: 'kuiper-blip', label: 'Kuiper Belt', color: '#869ca8', radius: 3500, system: SystemId.SOLAR_SYSTEM, category: EntityCategory.ASTEROID });
 
@@ -253,6 +265,9 @@ export function createWorld(scene: THREE.Scene, assets: SceneAssets) {
 
     const solarAmbient = new THREE.AmbientLight(0xffffff, 0);
     const quantumAmbient = new THREE.AmbientLight(0xffffff, 0.25);
+    // Clouds have no fine detail to come down to, but solid ground does.
+    const cloudy = new Set(['Earth', 'Venus', 'Jupiter', 'Saturn', 'Uranus', 'Neptune', 'Titan']);
+    for (const entity of solarSystemEntities) if (!entity.isSystemProxy && isDetailed(entity.mesh)) entity.closest = cloudy.has(entity.label) ? 1.15 : 1.05;
     const detail = new WorldDetail(solarSystemEntities.filter(entity => !entity.isSystemProxy).map(entity => entity.mesh).filter(isDetailed));
     detail.glints.layers.set(1);
     const renderWorld = new SystemRenderer(scene,

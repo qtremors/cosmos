@@ -1,4 +1,6 @@
 import { MIN_DATE, MAX_DATE } from './Ephemeris';
+import { WarmUp } from './WarmUp';
+import { isDetailed } from './WorldDetail';
 import { createWorld } from './World';
 import { FrameProfiler, resourceEstimates, type PerformanceSnapshot } from './Performance';
 import { orbitalSpeedKmS } from './OrbitalMechanics';
@@ -64,6 +66,9 @@ export interface SceneOptions extends SceneSettings {
     onToggleHUD: () => void;
     onPerformance: (snapshot: PerformanceSnapshot) => void;
 }
+/** How to look at a destination: with its surroundings, from the direction of the Sun, or from that of another world. */
+export interface View { wide?: boolean; noon?: boolean; from?: string }
+
 /** Shortest frame, in milliseconds, while another window is in use: about 30 per second. */
 const BACKGROUND_FRAME = 30;
 
@@ -163,25 +168,30 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
         if (!reducedMotion()) return;
         journey.finish(); journey.update(0); journey = null;
     };
-    const lockOnTarget = (entity: EntityInfo) => {
+    let pendingVisit: { entity: EntityInfo; view: View } | null = null;
+    const lockOnTarget = (entity: EntityInfo, { wide = false, noon = false, from }: View = {}) => {
+        pendingVisit = null;
         setJetEnabled(false);
         const { mesh, radius } = entity;
         const camera = cameraRef.current;
         if (!camera) return;
         // Fetch what is needed there while on the way.
         detail.prepare(mesh);
+        warmUp.hurry(mesh);
         if (mesh === alienX) void alienX.prepare();
         opening?.leave();
         resetInput();
         const targetPos = mesh.getWorldPosition(new THREE.Vector3());
         lastLockPosition.copy(targetPos);
         const world = entity.system === SystemId.SOLAR_SYSTEM && !entity.isSystemProxy && entity.category !== EntityCategory.EASTER_EGG;
-        const relative = entity.viewDirection?.clone() ?? (world ? sunlitArrival(targetPos) : null) ?? camera.position.clone().sub(targetPos);
+        const elsewhere = entities.find(({ label }) => label === from)?.mesh.getWorldPosition(new THREE.Vector3()).sub(targetPos);
+        const relative = entity.viewDirection?.clone() ?? elsewhere ?? (world ? sunlitArrival(targetPos, noon ? 14 : wide && entity.category === EntityCategory.COMET ? 78 : undefined) : null) ?? camera.position.clone().sub(targetPos);
         const distance = Math.max(relative.length(), 1e-6);
         lockRef.current = {
             mesh,
             entityId: entity.id,
-            distance: radius * (entity.system === SystemId.QUANTUMANIA ? 1.5 : Cosmos.CAMERA.LOCK_DISTANCE_MULTIPLIER),
+            closest: entity.closest,
+            distance: (wide && entity.wide ? entity.wide.radius() : radius) * (entity.system === SystemId.QUANTUMANIA ? 1.5 : Cosmos.CAMERA.LOCK_DISTANCE_MULTIPLIER),
             isTop: false,
             theta: Math.atan2(relative.x, relative.z),
             phi: Math.asin(THREE.MathUtils.clamp(relative.y / distance, -1, 1)),
@@ -362,6 +372,7 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
         alienX, blackHole, cosmicEntity, detail, renderWorld, entities,
     } = createWorld(scene, assets);
     scene.add(jet.scene);
+    const warmUp = new WarmUp(entities.map(({ mesh }) => mesh).filter(isDetailed), renderWorld.solar);
     const worlds = entities.filter(entity => entity.system === SystemId.SOLAR_SYSTEM && !entity.isSystemProxy && entity.category !== EntityCategory.EASTER_EGG && 'radius' in entity.mesh)
         .map(({ mesh }) => ({ mesh, radius: Number((mesh as THREE.Object3D & { radius: number }).radius) }));
     const labelOcclusion = new LabelOcclusion(scene, worlds);
@@ -539,17 +550,17 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
             sun.update(time, camera, elapsedTime);
             mercury.update(time, camera);
             venus.update(time, camera);
-            earth.update(time, camera);
+            earth.update(time, camera, elapsedTime);
             mars.update(time, camera);
             belt.update(time, camera, wallDelta);
             kuiperBelt.update(time, camera, wallDelta);
-            jupiter.update(time, camera);
+            jupiter.update(time, camera, elapsedTime);
             trojans.update(time, camera, wallDelta, Math.atan2(-jupiter.position.z, jupiter.position.x));
-            saturn.update(time, camera);
-            uranus.update(time, camera);
-            neptune.update(time, camera);
+            saturn.update(time, camera, elapsedTime);
+            uranus.update(time, camera, elapsedTime);
+            neptune.update(time, camera, elapsedTime);
             pluto.update(time, camera);
-            for (const dwarf of dwarfPlanets) dwarf.update(time);
+            for (const dwarf of dwarfPlanets) dwarf.update(time, camera, elapsedTime);
             explorer.visible = theKyln.visible = fictionRef.current && showSolarSystem;
             explorer.update(time, camera, isPausedRef.current ? 0 : delta);
             theKyln.update(time, camera, animationDelta, elapsedTime);
@@ -589,6 +600,9 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
         alienX.visible = blackHole.visible = fictionRef.current;
         for (const guide of orbitGuides) guide.visible = showOrbitsRef.current;
         cosmicEntity.updateResidency(wallDelta);
+
+        // Every world has taken its place for a new date by now.
+        if (pendingVisit) lockOnTarget(pendingVisit.entity, pendingVisit.view);
 
         // Follow the target's translation exactly, including large time/date changes.
         // Camera smoothing then affects only the relative orbit, not orbital tracking.
@@ -659,6 +673,7 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
         if (sky.prepare(renderer)) blackHole.refreshSky();
         blackHole.captureSky(renderer, renderWorld.interstellar, camera);
         post.begin(renderer, resolution.scale);
+        warmUp.update(renderer, camera, wallDelta, !journey && !jetEnabled && !isMoving && (!opening || opening.settled) && Math.abs(zoomVelocity.current) < 0.01);
         renderWorld.render(renderer, camera, showSolarSystem, showQuantumania);
         // The jet is lit for legibility at any exposure, so it is drawn over the finished frame.
         // Nothing comes between it and its chase camera.
@@ -805,6 +820,8 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
     return {
         dispose,
         lock: lockOnTarget,
+        /** Go to a date in seconds, and visit a world where it is once the next frame has moved it there. */
+        visit: (entity: EntityInfo, date: number, view: View) => { simTime = date; pendingVisit = { entity, view }; },
         unlock: unlockCamera,
         retry: () => retryAssetsRef.current(),
         configure: (settings: SceneSettings) => {
