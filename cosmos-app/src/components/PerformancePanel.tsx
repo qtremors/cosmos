@@ -20,6 +20,8 @@ export function PerformancePanel({ snapshot, onClose }: { snapshot: PerformanceS
                     <dt>Draw calls / triangles</dt><dd>{snapshot.drawCalls} / {snapshot.triangles.toLocaleString()}</dd>
                     <dt>Geometry buffers</dt><dd>{snapshot.geometryMiB} MiB</dd>
                     <dt>Texture estimate</dt><dd>{snapshot.estimatedTextureMiB} MiB</dd>
+                    <dt>Picture buffers</dt><dd>{snapshot.renderTargetMiB} MiB</dd>
+                    <dt>Drawing resolution</dt><dd>{Math.round(snapshot.resolutionScale * 100)}%</dd>
                     <dt>Shadow estimate</dt><dd>{snapshot.estimatedShadowMiB} MiB</dd>
                     <dt>Resident models</dt><dd>{snapshot.residentModels}</dd>
                     <dt>Model parsing total / max</dt><dd>{snapshot.modelParseMs} / {snapshot.modelParseMaxMs} ms</dd>
@@ -27,7 +29,7 @@ export function PerformancePanel({ snapshot, onClose }: { snapshot: PerformanceS
                 </dl><button type="button" onClick={download}>Download measurements</button>
                 <script type="application/json" data-performance>{JSON.stringify(snapshot)}</script>
             </> : <p>Collecting frame samples…</p>}
-            <p className="setting-description">Frame and update/render timings include browser scheduling and driver calls. Memory figures are estimates, excluding driver overhead and render buffers. Compare on the same device, view, and browser.</p>
+            <p className="setting-description">Frame and update/render timings include browser scheduling and driver calls. Memory figures are estimates, excluding driver overhead. Compare on the same device, view, and browser.</p>
         </div>
     </section>;
 }

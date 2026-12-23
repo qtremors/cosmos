@@ -33,6 +33,8 @@ try {
             const context = await browser.newContext({ viewport, deviceScaleFactor: viewport.width < 600 ? 2 : 1, hasTouch: viewport.width < 600 });
             await context.addInitScript(quality => {
                 localStorage.setItem('cosmos-quality', quality);
+                // Always measure the same number of pixels.
+                localStorage.setItem('cosmos-preferences', JSON.stringify({ version: 1, adaptive: false }));
                 let seed = 12345;
                 Math.random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
             }, quality);
@@ -59,7 +61,10 @@ try {
     const areas = process.env.PROFILE_SYSTEM === 'cosmic' ? [['Arishem (Cosmic Entity)', 7, 'cosmic']] : [['Quantumania', 26, 'quantum'], ['Arishem (Cosmic Entity)', 7, 'cosmic']];
     for (const [destination, count, area] of areas) {
         const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
-        await context.addInitScript(() => localStorage.setItem('cosmos-quality', 'low'));
+        await context.addInitScript(() => {
+            localStorage.setItem('cosmos-quality', 'low');
+            localStorage.setItem('cosmos-preferences', JSON.stringify({ version: 1, adaptive: false }));
+        });
         const page = await context.newPage();
         const errors = [];
         page.on('pageerror', error => errors.push(error.message));

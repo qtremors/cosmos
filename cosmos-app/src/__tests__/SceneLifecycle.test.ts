@@ -33,6 +33,19 @@ describe('animation ownership', () => {
         expect(frames.size).toBe(0);
     });
 
+    it('leaves out screen refreshes that come too soon, without losing their time', () => {
+        const frames = fakeFrames(), update = vi.fn();
+        let shortest = 30;
+        const stop = startAnimationLoop(update, () => shortest);
+        const run = (now: number) => { const [id, callback] = [...frames.entries()][0]; frames.delete(id); callback(now); };
+        run(16); expect(update).not.toHaveBeenCalled();
+        run(33); expect(update).toHaveBeenLastCalledWith(0.033);
+        shortest = 0;
+        run(49); expect(update).toHaveBeenLastCalledWith(0.016);
+        expect(update).toHaveBeenCalledTimes(2);
+        stop();
+    });
+
     it('bounds long frame gaps and skips updates while hidden', () => {
         const frames = fakeFrames();
         const update = vi.fn();

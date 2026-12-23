@@ -5,7 +5,10 @@ import { ALIEN_X_PARTS } from '../objects/AlienXBody';
 import { bodyDistance } from '../objects/common/SmoothBody';
 import { disposeObject3D } from '../core/SceneLifecycle';
 
-const alienX = new AlienX(), { geometry } = alienX.body;
+const alienX = new AlienX();
+expect(alienX.body.visible).toBe(false);
+await alienX.prepare();
+const { geometry } = alienX.body;
 const position = geometry.getAttribute('position'), normal = geometry.getAttribute('normal'), index = geometry.index!.array;
 
 it('wraps Alien X in one closed skin that lies on the sculpted shape', () => {

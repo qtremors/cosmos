@@ -29,6 +29,7 @@ import { AlienX } from '../objects/AlienX';
 import { BlackHole } from '../objects/BlackHole';
 import { QuantumaniaSystem } from '../objects/quantumania/QuantumaniaSystem';
 import { CosmicEntity } from '../objects/CosmicEntity';
+import { WorldDetail, isDetailed } from './WorldDetail';
 import { placeInterstellarPair } from './InterstellarLayout';
 
 /** Builds independently lit systems; all resources are owned by the scene controller. */
@@ -107,12 +108,17 @@ export function createWorld(scene: THREE.Scene, assets: SceneAssets) {
     pluto.traverse(c => c.layers.set(1));
     scene.add(pluto);
 
-    const belt = new AsteroidBelt();
-    belt.layers.set(1);
+    const belt = new AsteroidBelt({ inner: Cosmos.ASTEROIDS.INNER_RADIUS, outer: Cosmos.ASTEROIDS.OUTER_RADIUS, count: Cosmos.ASTEROIDS.COUNT, sizeKm: 10 });
+    belt.traverse(child => child.layers.set(1));
     scene.add(belt);
 
-    const kuiperBelt = new AsteroidBelt(30 * Cosmos.UNITS.AU, 50 * Cosmos.UNITS.AU, 500, 50);
+    const kuiperBelt = new AsteroidBelt({ inner: 30 * Cosmos.UNITS.AU, outer: 50 * Cosmos.UNITS.AU, count: Cosmos.ASTEROIDS.COUNT / 4, sizeKm: 50, tilt: 0.14, color: 0xa9a7b4 });
     kuiperBelt.traverse(child => child.layers.set(1)); scene.add(kuiperBelt);
+
+    // Asteroids that share Jupiter's orbit, 60 degrees ahead of it and behind.
+    const trojans = new AsteroidBelt({ inner: 5.06 * Cosmos.UNITS.AU, outer: 5.34 * Cosmos.UNITS.AU, count: Cosmos.ASTEROIDS.COUNT / 4, sizeKm: 20, tilt: 0.2, color: 0xa39584, escort: true });
+    trojans.name = 'Jupiter Trojans';
+    trojans.traverse(child => child.layers.set(1)); scene.add(trojans);
 
     const explorer = new Explorer();
     explorer.layers.set(1);
@@ -247,15 +253,17 @@ export function createWorld(scene: THREE.Scene, assets: SceneAssets) {
 
     const solarAmbient = new THREE.AmbientLight(0xffffff, 0);
     const quantumAmbient = new THREE.AmbientLight(0xffffff, 0.25);
+    const detail = new WorldDetail(solarSystemEntities.filter(entity => !entity.isSystemProxy).map(entity => entity.mesh).filter(isDetailed));
+    detail.glints.layers.set(1);
     const renderWorld = new SystemRenderer(scene,
-        [sunLight, solarAmbient, sun, mercury, venus, earth, mars, jupiter, saturn, uranus, neptune, pluto, ...dwarfPlanets, belt, kuiperBelt, explorer, theKyln, solarHeliosphere, ...orbitPaths],
+        [sunLight, solarAmbient, sun, mercury, venus, earth, mars, jupiter, saturn, uranus, neptune, pluto, ...dwarfPlanets, belt, kuiperBelt, trojans, detail.glints, explorer, theKyln, solarHeliosphere, ...orbitPaths],
         [quantumania, quantumAmbient],
         [ambientLight, sky, solarBeacon, alienX, blackHole], [cosmicEntity]);
 
     const entities = [...solarSystemEntities, ...quantumaniaEntities, ...interstellarEntities];
     return {
         sun, sky, mercury, venus, earth, mars, jupiter, saturn, uranus, neptune, pluto,
-        belt, kuiperBelt, dwarfPlanets, explorer, theKyln, solarHeliosphere, solarBeacon, quantumania, orbitPaths,
-        alienX, blackHole, cosmicEntity, renderWorld, entities,
+        belt, kuiperBelt, trojans, dwarfPlanets, explorer, theKyln, solarHeliosphere, solarBeacon, quantumania, orbitPaths,
+        alienX, blackHole, cosmicEntity, detail, renderWorld, entities,
     };
 }

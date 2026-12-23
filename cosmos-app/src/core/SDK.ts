@@ -318,7 +318,7 @@ export class Cosmos {
     // -------------------------------------------------------------------------
 
     static readonly ASTEROIDS: AsteroidsConfig = {
-        COUNT: 2000,
+        COUNT: 8000,
         INNER_RADIUS: 2.1 * Cosmos.UNITS.AU,
         OUTER_RADIUS: 3.3 * Cosmos.UNITS.AU,
     };

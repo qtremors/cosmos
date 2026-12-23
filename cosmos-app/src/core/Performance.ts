@@ -17,6 +17,8 @@ export interface PerformanceSnapshot {
     geometryMiB: number;
     estimatedTextureMiB: number;
     estimatedShadowMiB: number;
+    renderTargetMiB: number;
+    resolutionScale: number;
     jsHeapMiB: number | null;
     modelLoads: number;
     modelParseMs: number;

@@ -49,7 +49,7 @@ it('changes texture filtering without re-uploading images that are still loading
     // A texture that has not loaded has no image.
     (textures[1] as THREE.Texture).image = null;
     const versions = textures.map(texture => texture.version);
-    assets.setAnisotropy(8); assets.setAnisotropy(8);
+    assets.setMapDetail(4096, 8); assets.setMapDetail(4096, 8);
     expect(textures.map(texture => texture.anisotropy)).toEqual([8, 8]);
     expect(textures.map(texture => texture.version)).toEqual([versions[0] + 1, versions[1]]);
     assets.loadTexture('/c.jpg');

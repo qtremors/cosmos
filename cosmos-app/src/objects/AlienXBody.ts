@@ -1,5 +1,4 @@
-import type * as THREE from 'three';
-import { createSmoothBody, type Part, type Point } from './common/SmoothBody';
+import { smoothSkin, type Part, type Point, type Skin } from './common/SmoothBody';
 
 const limb = (from: Point, to: Point, start: number, end: number, blend: number): Part => ({ from, to, start, end, blend });
 const mass = (at: Point, radii: Point, blend: number): Part => ({ at, radii, blend });
@@ -53,5 +52,5 @@ export const ALIEN_X_PARTS: readonly Part[] = [
     limb([0.268, -2.2, 0.12], [0.272, -2.3, 0.165], 0.048, 0.022, 0.03),
 ];
 
-export const createAlienXBody = (): THREE.BufferGeometry =>
-    createSmoothBody(ALIEN_X_PARTS, { half: 1.02, bottom: -2.42, top: 2.42, back: -0.34, front: 0.34 }, 0.022);
+export const alienXSkin = (): Skin =>
+    smoothSkin(ALIEN_X_PARTS, { half: 1.02, bottom: -2.42, top: 2.42, back: -0.34, front: 0.34 }, 0.022);

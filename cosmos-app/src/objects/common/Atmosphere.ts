@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { uniform } from 'three/tsl';
 import { kmToUnits } from '../../core/PhysicalScale';
 import { localLightUniforms, updateLocalLight } from '../../core/LocalLight';
+import { SphereDetail } from '../../core/SphereDetail';
 import { CustomMaterial } from '../../materials/CustomMaterial';
 import { Eclipses } from '../../materials/Eclipses';
 import { atmosphere } from '../../shaders/atmosphere';
@@ -32,6 +33,8 @@ export const AIR = {
 
 /** Air that scatters sunlight, drawn as a shell around a body and sharing its flattened frame. */
 export class Atmosphere extends THREE.Mesh<THREE.SphereGeometry, CustomMaterial> {
+    readonly detail: SphereDetail;
+
     constructor(radius: number, air: Air) {
         const top = 1 + kmToUnits(air.topKm) / radius;
         const light = localLightUniforms(), eclipses = new Eclipses();
@@ -40,12 +43,14 @@ export class Atmosphere extends THREE.Mesh<THREE.SphereGeometry, CustomMaterial>
             ...light, uRadius: uniform(radius), uTop: uniform(top), uScaleHeight: uniform(kmToUnits(air.scaleHeightKm) / radius),
             uGas: amount(air.gas), uHaze: amount(air.haze), uHazeAbsorption: amount(air.hazeAbsorption), uHazeForward: uniform(air.hazeForward ?? 0),
         };
-        super(new THREE.SphereGeometry(radius * top, 128, 64), new CustomMaterial(uniforms, { fragment: atmosphere(uniforms, eclipses.node) }, {
+        super(SphereDetail.geometry(radius * top), new CustomMaterial(uniforms, { fragment: atmosphere(uniforms, eclipses.node) }, {
             transparent: true, depthWrite: false,
             // Add the scattered light and dim what lies behind it.
             blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
         }));
         this.material.eclipses = eclipses;
+        // A shell one pixel wide would only blur the world's edge.
+        this.detail = new SphereDetail(this, radius * top, 1.5);
         // After distant markers and orbit lines, so that haze covers them.
         this.renderOrder = 1;
         this.onBeforeRender = (_renderer, _scene, camera) => {

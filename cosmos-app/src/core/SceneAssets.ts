@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { disposeObject3D } from './SceneLifecycle';
 
+import { SurfaceMap, type MapInfo, type Picture, type PictureLoader } from './SurfaceMap';
 import { EMPTY_ASSET_STATUS, type AssetStatus } from './AssetStatus';
 export { EMPTY_ASSET_STATUS, type AssetStatus } from './AssetStatus';
 
@@ -13,6 +14,10 @@ export class SceneAssets {
     private status: AssetStatus = { ...EMPTY_ASSET_STATUS };
     private failures = new Set<string>();
     private textures = new Map<string, THREE.Texture>();
+    /** World maps arrive throughout a journey, with their average colour in place, so only failures are announced. */
+    private readonly quiet = new THREE.LoadingManager();
+    private maps = new Map<string, SurfaceMap>();
+    private maxMapWidth = Infinity;
     private pendingNotification = false;
     private retryingTextures = new Set<string>();
     private buffers = new Map<string, (buffer: ArrayBuffer) => void>();
@@ -21,7 +26,7 @@ export class SceneAssets {
         this.manager.onStart = (_url, loaded, total) => this.progress(true, loaded, total);
         this.manager.onProgress = (_url, loaded, total) => this.progress(true, loaded, total);
         this.manager.onLoad = () => this.progress(false, this.status.loaded, this.status.total);
-        this.manager.onError = url => {
+        this.manager.onError = this.quiet.onError = url => {
             if (!this.disposed) { this.failures.add(url); this.notify(); }
         };
     }
@@ -63,8 +68,38 @@ export class SceneAssets {
         return texture;
     }
 
-    /** Sharpen maps where a globe curves away or rings are seen edge-on, at some cost in speed. */
-    setAnisotropy(level: number): void {
+    /** The picture of a world. It is fetched once the world is worth showing in detail. */
+    loadMap(info: MapInfo): SurfaceMap {
+        const existing = this.maps.get(info.url);
+        if (existing) return existing;
+        const map = new SurfaceMap(info, this.loadPicture, this.maxMapWidth);
+        map.texture.anisotropy = this.anisotropy;
+        this.maps.set(info.url, map);
+        return map;
+    }
+
+    /** Decodes away from the main thread where the browser can, so that arriving pictures do not interrupt motion. */
+    private loadPicture: PictureLoader = async ({ url, width = 0 }, maxWidth) => {
+        const picture = await new Promise<Picture>((resolve, reject) => {
+            if (typeof createImageBitmap === 'undefined') { new THREE.ImageLoader(this.quiet).load(url, resolve, undefined, reject); return; }
+            new THREE.ImageBitmapLoader(this.quiet).setOptions({
+                imageOrientation: 'flipY', premultiplyAlpha: 'none',
+                ...(width > maxWidth && { resizeWidth: maxWidth, resizeQuality: 'high' }),
+            }).load(url, resolve, undefined, reject);
+        });
+        if (this.failures.delete(url)) this.notify();
+        return picture;
+    };
+
+    /** Limit the size of world maps, and sharpen them where a globe curves away, at some cost in memory and speed. */
+    setMapDetail(maxWidth: number, anisotropy: number): void {
+        this.maxMapWidth = maxWidth;
+        this.setAnisotropy(anisotropy);
+        for (const map of this.maps.values()) map.configure(anisotropy, maxWidth);
+    }
+
+    /** Sharpen textures seen at a slant, such as rings edge-on. */
+    private setAnisotropy(level: number): void {
         if (level === this.anisotropy) return;
         this.anisotropy = level;
         for (const texture of this.textures.values()) {
@@ -87,6 +122,7 @@ export class SceneAssets {
 
     retryFailures(): void {
         if (this.disposed) return;
+        for (const map of this.maps.values()) map.retry();
         for (const [url, onLoad] of this.buffers) if (this.failures.delete(url)) this.loadBuffer(url, onLoad);
         for (const [url, texture] of this.textures) {
             if (!this.failures.has(url) || this.retryingTextures.has(url)) continue;
@@ -134,7 +170,10 @@ export class SceneAssets {
     dispose(): void {
         this.disposed = true;
         this.manager.abort();
+        this.quiet.abort();
         this.textures.forEach(texture => texture.dispose());
         this.textures.clear();
+        this.maps.forEach(map => map.dispose());
+        this.maps.clear();
     }
 }

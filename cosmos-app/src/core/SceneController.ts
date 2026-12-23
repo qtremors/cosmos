@@ -20,7 +20,9 @@ import { startAnimationLoop, disposeObject3D } from './SceneLifecycle';
 import { SceneAssets, type AssetStatus } from './SceneAssets';
 import { QUALITY_PRESETS, type QualityLevel } from './Quality';
 import { simulationDistanceToKm, VISIBILITY } from './Simulation';
-import { projectRadarPoint } from './Radar';
+import { RadarBlips } from './RadarBlips';
+import { AdaptiveResolution } from './AdaptiveResolution';
+import { setDrawingSize } from './ScreenSize';
 import { Journey, type Destination, type Obstacle } from './Journey';
 import { detailUniform } from './Detail';
 import { LabelOcclusion } from './LabelOcclusion';
@@ -40,6 +42,8 @@ export interface LockedInfo {
 export interface SceneSettings {
     jetEnabled?: boolean;
     quality: QualityLevel; showLabels: boolean; timeScale: number; paused: boolean; darkSideFill: number; diagnostics: boolean; epoch: number; showOrbits: boolean; fiction: boolean; autoExposure: boolean;
+    /** Draw fewer pixels while motion would otherwise be uneven. */
+    adaptive: boolean;
 }
 export interface SceneOptions extends SceneSettings {
     onJetEnabled?: (enabled: boolean) => void;
@@ -60,6 +64,9 @@ export interface SceneOptions extends SceneSettings {
     onToggleHUD: () => void;
     onPerformance: (snapshot: PerformanceSnapshot) => void;
 }
+/** Shortest frame, in milliseconds, while another window is in use: about 30 per second. */
+const BACKGROUND_FRAME = 30;
+
 export type SceneController = ReturnType<typeof createSceneController>;
 
 export { createRenderer } from './Renderer';
@@ -99,7 +106,8 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
     const labelRendererRef = cell<CSS2DRenderer | null>(null);
     const cameraRef = cell<THREE.PerspectiveCamera | null>(null);
     const entitiesRef = cell<EntityInfo[]>([]);
-    const radarBlipsRef = cell(new Map<string, HTMLElement>());
+    const adaptiveRef = cell(options.adaptive);
+    const resolution = new AdaptiveResolution();
     const lockRef = cell<LockTarget | null>(null);
     const lastLockPosition = new THREE.Vector3();
     const inputRef = cell(createInputState());
@@ -160,6 +168,9 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
         const { mesh, radius } = entity;
         const camera = cameraRef.current;
         if (!camera) return;
+        // Fetch what is needed there while on the way.
+        detail.prepare(mesh);
+        if (mesh === alienX) void alienX.prepare();
         opening?.leave();
         resetInput();
         const targetPos = mesh.getWorldPosition(new THREE.Vector3());
@@ -220,7 +231,6 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
         profiler.reset();
     };
 
-    const radarBlips = radarBlipsRef.current;
     const assets = new SceneAssets(setAssetStatus);
     cleanup.push(() => assets.dispose());
     const post = new PostProcessing();
@@ -348,8 +358,8 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
 
     const {
         sun, sky, mercury, venus, earth, mars, jupiter, saturn, uranus, neptune, pluto,
-        belt, kuiperBelt, dwarfPlanets, explorer, theKyln, solarHeliosphere, solarBeacon, quantumania, orbitPaths,
-        alienX, blackHole, cosmicEntity, renderWorld, entities,
+        belt, kuiperBelt, trojans, dwarfPlanets, explorer, theKyln, solarHeliosphere, solarBeacon, quantumania, orbitPaths,
+        alienX, blackHole, cosmicEntity, detail, renderWorld, entities,
     } = createWorld(scene, assets);
     scene.add(jet.scene);
     const worlds = entities.filter(entity => entity.system === SystemId.SOLAR_SYSTEM && !entity.isSystemProxy && entity.category !== EntityCategory.EASTER_EGG && 'radius' in entity.mesh)
@@ -362,32 +372,14 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
     });
     earth.update(simTime, camera);
     opening = new OpeningView(camera, earth, earth.radius, reducedMotion());
-    cleanup.push(() => { quantumania.dispose(); cosmicEntity.dispose(); blackHole.dispose(); sky.dispose(); });
+    cleanup.push(() => { quantumania.dispose(); cosmicEntity.dispose(); alienX.dispose(); blackHole.dispose(); sky.dispose(); });
     entitiesRef.current = entities;
     SystemManager.getInstance().updateCurrentSystem(camera.position);
 
     queueMicrotask(() => { if (!disposed) setEntities(entitiesRef.current.filter(entity => fictionRef.current || (entity.system === SystemId.SOLAR_SYSTEM && entity.category !== EntityCategory.EASTER_EGG))); });
 
-    // RADAR INIT - Cache DOM references
-    const radarContainer = document.getElementById('radar-container');
-    const radarViewport = radarContainer?.querySelector<HTMLElement>('.radar-viewport');
-    cleanup.push(() => { radarBlips.forEach(blip => blip.remove()); radarBlips.clear(); });
-    if (radarContainer && radarViewport) {
-        // Clear only blips (not the radar-center which is in JSX)
-        const existingBlips = radarContainer.querySelectorAll('.radar-blip');
-        existingBlips.forEach(blip => blip.remove());
-
-        entitiesRef.current.forEach(ent => {
-            if (!ent.mesh) return;
-            const b = document.createElement('span');
-            b.id = ent.id;
-            b.className = 'radar-blip';
-            b.style.backgroundColor = ent.color;
-            b.title = ent.label;
-            radarViewport.appendChild(b);
-            radarBlips.set(ent.id, b);
-        });
-    }
+    const radarBlips = new RadarBlips(document.querySelector<HTMLElement>('#radar-container .radar-viewport'), entities, Cosmos.RADAR.RANGE);
+    cleanup.push(() => radarBlips.dispose());
 
     // Reset FOV
     camera.fov = Cosmos.CONTROLS.FOV_DEFAULT;
@@ -458,10 +450,10 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
     const targetPosition = new THREE.Vector3();
     const referencePosition = new THREE.Vector3();
     const referenceRotation = new THREE.Quaternion();
-    const radarVector = new THREE.Vector3();
-    const inverseRotation = new THREE.Quaternion();
     lastCameraPos.current.copy(camera.position);
-    const solarObjects = [sun, mercury, venus, earth, mars, belt, kuiperBelt, jupiter, saturn, uranus, neptune, pluto, ...dwarfPlanets];
+    const solarObjects = [sun, mercury, venus, earth, mars, belt, kuiperBelt, trojans, jupiter, saturn, uranus, neptune, pluto, ...dwarfPlanets];
+    const orbitGuides: THREE.Object3D[] = [];
+    for (const object of solarObjects) object.traverse(child => { if (child.userData.orbitGuide) orbitGuides.push(child); });
     const planetPositions = [mercury.position, venus.position, earth.position, mars.position, jupiter.position, saturn.position, uranus.position, neptune.position, pluto.position];
     renderer.onDeviceLost = () => {
         if (disposed) return;
@@ -499,7 +491,9 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
             kuiperBelt.setCount(Math.round(preset.asteroids / 4));
             sky.setCount(preset.stars);
             sky.setFaceSize(preset.skySize);
-            assets.setAnisotropy(preset.anisotropy);
+            trojans.setCount(preset.asteroids / 4);
+            assets.setMapDetail(preset.mapWidth, preset.anisotropy);
+            resolution.reset();
             detailUniform.value = Number(preset.fineDetail);
             blackHole.setRaySteps(preset.raySteps);
         }
@@ -547,9 +541,10 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
             venus.update(time, camera);
             earth.update(time, camera);
             mars.update(time, camera);
-            belt.update(time);
-            kuiperBelt.update(time);
+            belt.update(time, camera, wallDelta);
+            kuiperBelt.update(time, camera, wallDelta);
             jupiter.update(time, camera);
+            trojans.update(time, camera, wallDelta, Math.atan2(-jupiter.position.z, jupiter.position.x));
             saturn.update(time, camera);
             uranus.update(time, camera);
             neptune.update(time, camera);
@@ -587,12 +582,12 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
         explorer.updatePlanetPositions(planetPositions);
 
         // Interstellar Easter Eggs (always visible/updated)
-        alienX.update(time, camera, elapsedTime);
+        if (fictionRef.current) alienX.update(camera, elapsedTime, wallDelta);
         blackHole.update(time, camera, elapsedTime);
         if (fictionRef.current) cosmicEntity.update(time, camera, elapsedTime, animationDelta);
         else cosmicEntity.suspend();
         alienX.visible = blackHole.visible = fictionRef.current;
-        for (const object of solarObjects) object.traverse(child => { if (child.userData.orbitGuide) child.visible = showOrbitsRef.current; });
+        for (const guide of orbitGuides) guide.visible = showOrbitsRef.current;
         cosmicEntity.updateResidency(wallDelta);
 
         // Follow the target's translation exactly, including large time/date changes.
@@ -641,6 +636,14 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
             unlockCamera();
         }
 
+        const pixelRatio = renderer.getPixelRatio();
+        // A window in the background is paced on purpose, so its frames say nothing about speed.
+        if (!adaptiveRef.current) resolution.reset();
+        else if (document.hasFocus()) resolution.record(wallDelta * 1000);
+        else resolution.interrupt();
+        setDrawingSize(window.innerHeight * pixelRatio * resolution.scale, pixelRatio * resolution.scale);
+        detail.update(camera, wallDelta);
+
         renderer.toneMappingExposure = sceneExposure(camera.position, entitiesRef.current, lockedEntity ?? null, showSolarSystem, autoExposureRef.current);
         // Adjust to the light of the next world on the way, not all at once.
         if (journey) renderer.toneMappingExposure = journey.exposure * (renderer.toneMappingExposure / journey.exposure) ** journey.progress;
@@ -655,7 +658,7 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
         setDisplayExposure(renderer.toneMappingExposure);
         if (sky.prepare(renderer)) blackHole.refreshSky();
         blackHole.captureSky(renderer, renderWorld.interstellar, camera);
-        post.begin(renderer);
+        post.begin(renderer, resolution.scale);
         renderWorld.render(renderer, camera, showSolarSystem, showQuantumania);
         // The jet is lit for legibility at any exposure, so it is drawn over the finished frame.
         // Nothing comes between it and its chase camera.
@@ -664,10 +667,13 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
 
         // Toggle labels visibility
         if (labelRendererRef.current) {
-            labelRendererRef.current.domElement.style.display = showLabelsRef.current ? 'block' : 'none';
+            const display = showLabelsRef.current ? 'block' : 'none', { style } = labelRendererRef.current.domElement;
+            if (style.display !== display) style.display = display;
         }
-        if (showLabelsRef.current && showSolarSystem) labelOcclusion.update(camera);
-        labelRenderer.render(scene, camera);
+        if (showLabelsRef.current) {
+            labelOcclusion.update(camera);
+            labelRenderer.render(scene, camera);
+        }
 
         // STATS HUD UPDATE (throttled to avoid excessive re-renders)
         if (statsElapsed >= 1 / 6) {
@@ -734,34 +740,7 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
             setNearestObject(closest);
         }
 
-        // RADAR UPDATE (using cached DOM refs)
-        const range = Cosmos.RADAR.RANGE;
-        const invQuat = inverseRotation.copy(camera.quaternion).invert();
-
-        entitiesRef.current.forEach(ent => {
-            const blip = radarBlips.get(ent.id);
-            if (blip && ent.mesh) {
-                const mySystemId = systemManager.currentSystem;
-                const allowed = fictionRef.current || (ent.system === SystemId.SOLAR_SYSTEM && ent.category !== EntityCategory.EASTER_EGG);
-                const shouldShow = allowed && (ent.system === SystemId.INTERSTELLAR ||
-                    (ent.system === mySystemId ? !ent.isSystemProxy : ent.isSystemProxy === true));
-
-                // Apply visibility
-                blip.style.display = shouldShow ? 'block' : 'none';
-
-                if (!shouldShow) return;
-
-                const vec = radarVector;
-                ent.mesh.getWorldPosition(vec);
-                vec.sub(camera.position);
-                vec.applyQuaternion(invQuat);
-                const point = projectRadarPoint(vec.x, vec.z, range);
-                if (!point) { blip.style.display = 'none'; return; }
-                blip.style.left = `${point.x}%`;
-                blip.style.top = `${point.y}%`;
-                blip.classList.toggle('selected', ent.id === lockRef.current?.entityId);
-            }
-        });
+        radarBlips.update(camera, systemManager.currentSystem, fictionRef.current, lockRef.current?.entityId);
         if (diagnosticsRef.current) {
             profiler.record(frameStart, performance.now() - frameStart);
             profileElapsed += wallDelta;
@@ -770,7 +749,7 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
                 const heap = (performance as Performance & { memory?: { usedJSHeapSize: number } }).memory;
                 options.onPerformance({
                     quality: qualityRef.current, system: systemManager.getCurrentSystemName(),
-                    ...profiler.timings(), ...resourceEstimates(scene),
+                    ...profiler.timings(), ...resourceEstimates(scene), renderTargetMiB: post.memoryMiB, resolutionScale: resolution.scale,
                     graphics: describeGraphics(renderer), drawCalls: renderer.info.render.drawCalls, triangles: renderer.info.render.triangles,
                     geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures,
                     programs: renderer.info.memory.programs,
@@ -785,7 +764,8 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
                 });
             }
         }
-    });
+    // Half the speed is plenty for a window that is only in the corner of the eye.
+    }, () => document.hasFocus() ? 0 : BACKGROUND_FRAME);
 
     cleanup.push(stopAnimation);
     const dispose = () => {
@@ -796,12 +776,13 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
         assets.dispose();
         quantumania.dispose();
         cosmicEntity.dispose();
+        alienX.dispose();
         blackHole.dispose();
         sky.dispose();
         jet.dispose();
         post.dispose();
         disposeObject3D(scene);
-        radarBlips.clear();
+        radarBlips.dispose();
         entitiesRef.current = [];
         lockRef.current = null;
         cameraRef.current = null;
@@ -836,6 +817,7 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
             isPausedRef.current = settings.paused;
             darkSideFillRef.current = settings.darkSideFill;
             autoExposureRef.current = settings.autoExposure;
+            adaptiveRef.current = settings.adaptive;
             showOrbitsRef.current = settings.showOrbits;
             if (settings.epoch !== epoch) { epoch = settings.epoch; simTime = Math.min(maxTime, Math.max(minTime, epoch)); }
             if (settings.fiction !== fictionRef.current) {

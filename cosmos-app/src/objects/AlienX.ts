@@ -1,51 +1,85 @@
 import * as THREE from 'three';
 import { texture } from 'three/tsl';
-import { SceneAssets } from '../core/SceneAssets';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+import { SceneAssets } from '../core/SceneAssets';
+import { pixelRadius } from '../core/ScreenSize';
+import { MAPS, type SurfaceMap } from '../core/SurfaceMap';
 import { CustomMaterial } from '../materials/CustomMaterial';
-import { createAlienXBody } from './AlienXBody';
 import { celestialBody } from '../shaders/alienX';
+import type { Skin } from './common/SmoothBody';
 
 const CONFIG = {
     eyeColor: 0x44ff66,
-    omnitrixColor: 0x3dff4a
+    omnitrixColor: 0x3dff4a,
+    /** Half his height, in scene units. */
+    halfHeight: 7.3,
+    /** Radii on screen, in pixels, at which he is worth making and worth drawing. */
+    makeAt: 1.5,
+    drawAt: 0.6,
 };
 
+/** Make the skin away from the main thread where possible. */
+async function makeSkin(signal: AbortSignal): Promise<Skin> {
+    if (typeof Worker === 'undefined') return (await import('./AlienXBody')).alienXSkin();
+    const worker = new Worker(new URL('./alienXBody.worker.ts', import.meta.url), { type: 'module' });
+    try {
+        return await new Promise<Skin>((resolve, reject) => {
+            worker.onmessage = ({ data }: MessageEvent<Skin>) => resolve(data);
+            worker.onerror = () => reject(new Error('The worker could not start'));
+            signal.addEventListener('abort', () => reject(new DOMException('No longer needed', 'AbortError')));
+        });
+    } catch (error) {
+        if (signal.aborted) throw error;
+        return (await import('./AlienXBody')).alienXSkin();
+    } finally { worker.terminate(); }
+}
+
 export class AlienX extends THREE.Group {
+    /** Empty until somebody comes near. */
     readonly body: THREE.Mesh<THREE.BufferGeometry, CustomMaterial>;
-    private alienGroup: THREE.Group;
-    private label: CSS2DObject;
-    private glowSprite: THREE.Sprite | undefined;
+    private readonly alienGroup = new THREE.Group();
+    private readonly label: CSS2DObject;
+    private readonly glowSprite: THREE.Sprite;
+    private readonly map: SurfaceMap;
+    private readonly teardown = new AbortController();
+    private making: Promise<void> | null = null;
 
     constructor(assets = new SceneAssets()) {
         super();
 
-        this.alienGroup = new THREE.Group();
         this.add(this.alienGroup);
 
-        const stars = assets.loadTexture('/textures/alienx.png');
-        stars.wrapS = stars.wrapT = THREE.RepeatWrapping;
-        const uniforms = { uTexture: texture(stars) };
-        this.body = new THREE.Mesh(createAlienXBody(), new CustomMaterial(uniforms, { fragment: celestialBody(uniforms.uTexture) }));
+        this.map = assets.loadMap(MAPS.ALIEN_X);
+        this.map.texture.wrapS = this.map.texture.wrapT = THREE.RepeatWrapping;
+        const uniforms = { uTexture: texture(this.map.texture) };
+        this.body = new THREE.Mesh(new THREE.BufferGeometry(), new CustomMaterial(uniforms, { fragment: celestialBody(uniforms.uTexture) }));
+        this.body.visible = false;
         this.alienGroup.add(this.body);
 
+        const glow = this.createGlowTexture();
         const eyeGlow = new THREE.SpriteMaterial({
-            map: this.createGlowTexture(), color: CONFIG.eyeColor, transparent: true, opacity: 0.5,
+            map: glow, color: CONFIG.eyeColor, transparent: true, opacity: 0.5,
             blending: THREE.AdditiveBlending, depthWrite: false,
         });
         for (const side of [1, -1]) {
-            const glow = new THREE.Sprite(eyeGlow);
-            glow.position.set(side * 0.092, 1.665, 0.25);
-            glow.scale.setScalar(0.4);
-            glow.renderOrder = 200;
-            this.alienGroup.add(glow);
+            const eye = new THREE.Sprite(eyeGlow);
+            eye.position.set(side * 0.092, 1.665, 0.25);
+            eye.scale.setScalar(0.4);
+            eye.renderOrder = 200;
+            this.alienGroup.add(eye);
         }
 
         const badge = this.createOmnitrix();
         badge.position.set(0, 0.9, 0.24);
         badge.scale.setScalar(0.8);
         this.alienGroup.add(badge);
-        this.glowSprite = badge.userData.glow;
+        this.glowSprite = new THREE.Sprite(new THREE.SpriteMaterial({
+            map: glow, color: CONFIG.omnitrixColor, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
+        }));
+        this.glowSprite.scale.setScalar(0.75);
+        this.glowSprite.position.z = 0.05;
+        this.glowSprite.renderOrder = 200;
+        badge.add(this.glowSprite);
 
         this.alienGroup.scale.setScalar(3);
 
@@ -68,6 +102,20 @@ export class AlienX extends THREE.Group {
         this.alienGroup.lookAt(new THREE.Vector3(0, 0, 0));
     }
 
+    /** Give him his body and stars. Asking again is harmless. */
+    prepare(): Promise<void> {
+        this.map.need();
+        return this.making ??= makeSkin(this.teardown.signal).then(({ positions, normals, indices }) => {
+            if (this.teardown.signal.aborted) return;
+            this.body.geometry.dispose();
+            this.body.geometry = new THREE.BufferGeometry()
+                .setAttribute('position', new THREE.BufferAttribute(positions, 3))
+                .setAttribute('normal', new THREE.BufferAttribute(normals, 3))
+                .setIndex(new THREE.BufferAttribute(indices, 1));
+            this.body.visible = true;
+        }).catch(() => { /* The scene has gone. */ });
+    }
+
     private createOmnitrix(): THREE.Group {
         const group = new THREE.Group();
         group.name = 'Omnitrix';
@@ -88,21 +136,6 @@ export class AlienX extends THREE.Group {
         hourglass.absarc(0, 0, radius, -Math.PI / 2 - end, -Math.PI / 2 + end);
         hourglass.closePath();
         add(new THREE.ShapeGeometry(hourglass, 16), CONFIG.omnitrixColor, 0.008);
-
-        const glowTexture = this.createGlowTexture();
-        const spriteMat = new THREE.SpriteMaterial({
-            map: glowTexture,
-            color: CONFIG.omnitrixColor,
-            transparent: true,
-            blending: THREE.AdditiveBlending,
-            depthWrite: false
-        });
-        const glow = new THREE.Sprite(spriteMat);
-        glow.scale.setScalar(0.75);
-        glow.position.z = 0.05;
-        glow.renderOrder = 200;
-        group.add(glow);
-        group.userData = { glow };
         return group;
     }
 
@@ -120,20 +153,19 @@ export class AlienX extends THREE.Group {
         return new THREE.CanvasTexture(canvas);
     }
 
-    update(_time: number, camera: THREE.Camera, independentTime: number): void {
+    update(camera: THREE.Camera, independentTime: number, delta = 0): void {
+        const dist = camera.position.distanceTo(this.position), pixels = pixelRadius(camera, CONFIG.halfHeight, dist);
+        this.label.element.style.opacity = String(Math.min(1, 100 / dist));
+        this.map.follow(pixels, delta);
+        this.alienGroup.visible = pixels > CONFIG.drawAt;
+        if (!this.alienGroup.visible) return;
+        if (pixels > CONFIG.makeAt) void this.prepare();
 
         this.alienGroup.position.y = Math.sin(independentTime * 0.5) * 0.15;
-
         this.alienGroup.lookAt(0, this.position.y, 0);
-
-        const power = 1 + Math.sin(independentTime * 3) * 0.01;
-        this.alienGroup.scale.set(3 * power, 3 * power, 3 * power);
-
-        if (this.glowSprite) {
-            this.glowSprite.material.opacity = 0.45 + Math.sin(independentTime * 4) * 0.1;
-        }
-
-        const dist = camera.position.distanceTo(this.position);
-        this.label.element.style.opacity = String(Math.min(1, 100 / dist));
+        this.alienGroup.scale.setScalar(3 * (1 + Math.sin(independentTime * 3) * 0.01));
+        this.glowSprite.material.opacity = 0.45 + Math.sin(independentTime * 4) * 0.1;
     }
+
+    dispose(): void { this.teardown.abort(); }
 }

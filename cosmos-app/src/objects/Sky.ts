@@ -68,7 +68,6 @@ export class Sky extends THREE.Group {
     readonly stars: THREE.Mesh<THREE.InstancedBufferGeometry, CustomMaterial>;
     private backdrop: THREE.Mesh<THREE.BufferGeometry, CustomMaterial>;
     private milkyWayMap = drawnCube();
-    private pixelRatio = uniform(1);
     private brightness: THREE.Texture;
     private milkyWay: CubeRenderTarget | null = null;
     private bakedImage: unknown = null;
@@ -91,7 +90,7 @@ export class Sky extends THREE.Group {
         this.backdrop.frustumCulled = false;
         this.backdrop.visible = false;
 
-        this.stars = new THREE.Mesh(readStars(new ArrayBuffer(0)), new CustomMaterial({ uPixelRatio: this.pixelRatio }, stars(this.pixelRatio, uInverseExposure),
+        this.stars = new THREE.Mesh(readStars(new ArrayBuffer(0)), new CustomMaterial({}, stars(uInverseExposure),
             { transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
         this.stars.frustumCulled = false;
         this.add(this.backdrop, this.stars);
@@ -115,7 +114,6 @@ export class Sky extends THREE.Group {
 
     /** Prepare anything that has finished loading. Returns whether the sky looks different now. */
     prepare(renderer: Renderer): boolean {
-        this.pixelRatio.value = renderer.getPixelRatio();
         const image = this.brightness.image as unknown;
         if (image && (image !== this.bakedImage || this.faceSize !== this.bakedSize)) {
             this.bakedImage = image;

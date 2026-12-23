@@ -4,11 +4,11 @@ export const DEFAULT_DARK_SIDE_FILL = 0.15;
 export const PREFERENCES_KEY = 'cosmos-preferences';
 export interface Preferences {
     showLabels: boolean; showUI: boolean; showOrbits: boolean; autoExposure: boolean;
-    fiction: boolean; paused: boolean; diagnostics: boolean; timeScale: number; darkSideFill: number;
+    fiction: boolean; paused: boolean; diagnostics: boolean; adaptive: boolean; timeScale: number; darkSideFill: number;
     showInfo: boolean | null; epoch: number | null;
 }
 const defaults: Preferences = {
-    showLabels: true, showUI: true, showOrbits: true, autoExposure: true, fiction: true,
+    showLabels: true, showUI: true, showOrbits: true, autoExposure: true, fiction: true, adaptive: true,
     paused: false, diagnostics: false, timeScale: DEFAULT_TIME_SCALE, darkSideFill: DEFAULT_DARK_SIDE_FILL,
     showInfo: null, epoch: null,
 };
@@ -20,7 +20,7 @@ export function readPreferences(): Preferences {
         const saved: unknown = JSON.parse(localStorage.getItem(PREFERENCES_KEY) ?? 'null');
         if (!saved || typeof saved !== 'object' || !('version' in saved) || saved.version !== 1) return preferences;
         const values = saved as Record<string, unknown>;
-        for (const key of ['showLabels', 'showUI', 'showOrbits', 'autoExposure', 'fiction', 'paused', 'diagnostics'] as const) {
+        for (const key of ['showLabels', 'showUI', 'showOrbits', 'autoExposure', 'fiction', 'paused', 'diagnostics', 'adaptive'] as const) {
             if (typeof values[key] === 'boolean') preferences[key] = values[key];
         }
         if (typeof values.timeScale === 'number' && Object.values(TIME_PRESETS).includes(values.timeScale)) preferences.timeScale = values.timeScale;

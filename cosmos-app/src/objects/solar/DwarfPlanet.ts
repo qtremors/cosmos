@@ -2,13 +2,17 @@ import * as THREE from 'three';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { BODY_DATA } from '../../core/BodyData';
 import { bodyState } from '../../core/Ephemeris';
-import { addCrateredGround, groundSeed } from '../../materials/PlanetSurface';
+import { SphereDetail } from '../../core/SphereDetail';
+import { SHAPELESS, glintColor, type WorldParts } from '../../core/WorldDetail';
+import { SURFACES } from '../../materials/MoonSurfaces';
+import { addGround, groundSeed } from '../../materials/PlanetSurface';
 import { SunlitMaterial } from '../../materials/SunlitMaterial';
 import { kmToUnits } from '../../core/PhysicalScale';
 
 /** Generic small-body surfaces for worlds without a measured global texture. */
 export class DwarfPlanet extends THREE.Group {
     readonly radius: number;
+    readonly parts: WorldParts;
     private mesh: THREE.Mesh;
     constructor(name: string, color: number) {
         super(); this.name = name;
@@ -16,8 +20,9 @@ export class DwarfPlanet extends THREE.Group {
         this.radius = kmToUnits(Math.max(...(data.shapeKm ?? [data.radiusKm])));
         this.userData.orbit = { ...data, visualAxis: kmToUnits(data.axisKm!) };
         const material = new SunlitMaterial({ color, roughness: 0.95 });
-        addCrateredGround(material, kmToUnits(data.radiusKm), groundSeed(name));
-        this.mesh = new THREE.Mesh(new THREE.SphereGeometry(kmToUnits(data.radiusKm), 64, 40), material);
+        addGround(material, kmToUnits(data.radiusKm), { seed: groundSeed(name), ...SURFACES[name] });
+        const mesh = this.mesh = new THREE.Mesh(SphereDetail.geometry(kmToUnits(data.radiusKm)), material);
+        this.parts = { spheres: [new SphereDetail(mesh, kmToUnits(data.radiusKm), SHAPELESS)], maps: [], extras: [], color: glintColor(new THREE.Color(color)) };
         if (data.shapeKm) this.mesh.scale.set(data.shapeKm[0] / data.radiusKm, data.shapeKm[2] / data.radiusKm, data.shapeKm[1] / data.radiusKm);
         this.add(this.mesh);
         const text = document.createElement('div'); text.className = 'label'; text.textContent = name;

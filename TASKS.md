@@ -1,6 +1,6 @@
 # Cosmos Task Backlog
 
-> **Version:** 0.1.3 | **Last Updated:** 2026-12-23
+> **Version:** 0.1.4 | **Last Updated:** 2026-12-23
 
 Only unfinished work is listed. Development procedures belong in [DEVELOPMENT.md](DEVELOPMENT.md); model limitations belong in [COSMOS.md](COSMOS.md).
 

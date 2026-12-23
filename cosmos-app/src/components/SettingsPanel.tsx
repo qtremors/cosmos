@@ -21,6 +21,7 @@ interface SettingsPanelProps {
     onDarkSideFillChange: (value: number) => void;
     quality: QualityLevel;
     onQualityChange: (quality: QualityLevel) => void;
+    adaptive: boolean; onAdaptiveChange: (value: boolean) => void;
 }
 
 const TIME_PRESETS = [
@@ -44,7 +45,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
     autoExposure, onAutoExposureChange, epoch, onEpochChange, onNow, showOrbits, onOrbitsChange, fiction, onFictionChange,
     darkSideFill, onDarkSideFillChange, diagnostics, onDiagnosticsChange,
     quality,
-    onQualityChange,
+    onQualityChange, adaptive, onAdaptiveChange,
 }) => {
     const [collapsed, setCollapsed] = useState(false);
 
@@ -73,6 +74,8 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                             </button>
                         ))}
                     </div>
+                    <button type="button" className="preset-button" aria-pressed={adaptive} onClick={() => onAdaptiveChange(!adaptive)}>Adaptive resolution</button>
+                    <p className="setting-description">Adaptive resolution draws fewer pixels while motion would otherwise be uneven, and returns to full sharpness when there is time to spare. Text always stays sharp.</p>
                 </section>
                 <section className="settings-section">
                     <h3>Lighting</h3>

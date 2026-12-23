@@ -7,6 +7,9 @@ import { localLightUniforms, updateLocalLight } from '../../core/LocalLight';
 import { kmToUnits } from '../../core/PhysicalScale';
 import { SceneAssets } from '../../core/SceneAssets';
 import { Cosmos } from '../../core/SDK';
+import { SphereDetail } from '../../core/SphereDetail';
+import { MAPS } from '../../core/SurfaceMap';
+import { SHAPELESS, glintColor, type WorldParts } from '../../core/WorldDetail';
 import { CustomMaterial } from '../../materials/CustomMaterial';
 import { Eclipses } from '../../materials/Eclipses';
 import { earthSurface, type EarthUniforms } from '../../shaders/earth';
@@ -16,6 +19,7 @@ import { Moon, addMoonOrbit } from '../common/Moon';
 export class Earth extends THREE.Group {
     public readonly radius: number;
     public readonly moon: Moon;
+    readonly parts: WorldParts;
 
     private mesh: THREE.Mesh<THREE.SphereGeometry, CustomMaterial<EarthUniforms>>;
     private label: CSS2DObject;
@@ -27,21 +31,22 @@ export class Earth extends THREE.Group {
         this.radius = data.RADIUS;
 
         const light = localLightUniforms(), eclipses = new Eclipses();
+        const maps = [MAPS.EARTH, MAPS.EARTH_NIGHT, MAPS.EARTH_SURFACE, MAPS.EARTH_CLOUDS].map(map => assets.loadMap(map)), [day, night, surface, clouds] = maps;
         const uniforms = {
             ...light, uFill: uniform(0), uScaleHeight: uniform(kmToUnits(AIR.EARTH.scaleHeightKm) / this.radius), uGas: uniform(new THREE.Vector3(...AIR.EARTH.gas)),
-            uDayTexture: texture(assets.loadTexture('/textures/earth_day.jpg')),
-            uNightTexture: texture(assets.loadTexture('/textures/earth_night.jpg')),
-            uSurfaceTexture: texture(assets.loadTexture('/textures/earth_surface.jpg', THREE.NoColorSpace)),
-            uCloudTexture: texture(assets.loadTexture('/textures/2k_earth_clouds.jpg', THREE.NoColorSpace)),
+            uDayTexture: texture(day.texture), uNightTexture: texture(night.texture), uSurfaceTexture: texture(surface.texture), uCloudTexture: texture(clouds.texture),
         };
-        this.mesh = new THREE.Mesh(new THREE.SphereGeometry(this.radius, 128, 64), new CustomMaterial(uniforms, { fragment: earthSurface(uniforms, eclipses.node) }));
+        this.mesh = new THREE.Mesh(SphereDetail.geometry(this.radius), new CustomMaterial(uniforms, { fragment: earthSurface(uniforms, eclipses.node) }));
         this.mesh.material.eclipses = eclipses;
         this.mesh.onBeforeRender = (_renderer, _scene, camera) => updateLocalLight(light, this.mesh, camera, this.radius);
         this.mesh.scale.y = BODY_DATA.Earth.polarKm! / BODY_DATA.Earth.equatorialKm!;
-        this.mesh.add(new Atmosphere(this.radius, AIR.EARTH));
+        const air = new Atmosphere(this.radius, AIR.EARTH);
+        this.mesh.add(air);
+        this.parts = { spheres: [new SphereDetail(this.mesh, this.radius, SHAPELESS), air.detail], maps, extras: [], color: glintColor(new THREE.Color(0x7f9dcc)) };
+        this.name = 'Earth';
         this.add(this.mesh);
 
-        this.moon = new Moon({ name: 'Moon', map: assets.loadTexture('/textures/2k_moon.jpg') });
+        this.moon = new Moon({ name: 'Moon', map: assets.loadMap(MAPS.MOON) });
         addMoonOrbit(this, this.moon);
         this.userData.orbit = { ...BODY_DATA.Earth, visualAxis: data.DISTANCE };
 

@@ -2,7 +2,7 @@
 
 > Setup, architecture, implementation conventions, and verification guidance.
 
-**Version:** 0.1.3 | **Last Updated:** 2026-12-23
+**Version:** 0.1.4 | **Last Updated:** 2026-12-23
 
 ## Table of Contents
 
@@ -63,7 +63,7 @@ cosmos/
 │   │   ├── sky/               # Generated star catalogue and Milky Way map
 │   │   └── models/            # GLB assets
 │   ├── e2e/                  # Browser regressions
-│   └── scripts/              # Production profiling
+│   └── scripts/              # Production profiling and asset tools
 ├── README.md                 # User overview and controls
 ├── DEVELOPMENT.md            # Development and verification
 ├── COSMOS.md                 # Physical model and accuracy limits
@@ -88,6 +88,8 @@ React owns interface state. Three.js owns the scene graph, animation loop, input
 | `SceneAssets.ts` | Track texture/model loading, failures, retries, and stale completions |
 | `InputHandler.ts` | Integrate keyboard, mouse, touch-button, and gamepad input |
 | `Entity.ts` / `SystemManager.ts` | Define entity metadata and identify the active destination |
+| `WorldDetail.ts` | Choose each world's geometry, picture or point of light from its size on screen |
+| `AdaptiveResolution.ts` | Trade drawing resolution for smooth motion |
 | `Performance.ts` | Collect bounded timing samples and resource estimates |
 
 ### Rendering and lifetime
@@ -116,13 +118,31 @@ Automatic exposure reaches hundreds of times near the outer planets. Wrap unlit 
 
 ### Planets
 
-`Atmosphere.ts` draws scattered sunlight in a shell around a body, and `PlanetRings.ts` lights rings from a radial profile. Both work in the planet's own flattened frame, using the camera and Sun positions that `LocalLight.ts` calculates on the CPU: GPU floats are too coarse for a planet's detail at interplanetary coordinates. `PlanetSurface.ts` adds limb darkening, ring shadows and generic craters to standard materials.
+`Atmosphere.ts` draws scattered sunlight in a shell around a body, and `PlanetRings.ts` lights rings from a radial profile. Both work in the planet's own flattened frame, using the camera and Sun positions that `LocalLight.ts` calculates on the CPU: GPU floats are too coarse for a planet's detail at interplanetary coordinates. `PlanetSurface.ts` adds limb darkening, ring shadows and craters to standard materials. `MoonSurfaces.ts` paints the moons and dwarf planets that have no map; +x faces the planet, +y is north and +z leads along the orbit.
 
 `installSolarOcclusion` adds eclipses to any material with an `eclipses` property. `SunlitMaterial` has one and dims its own sunlight; a `CustomMaterial` opts in by multiplying its light by an `Eclipses` node and assigning it to `eclipses`.
 
+### Level of detail
+
+`WorldDetail.ts` runs once per frame, before exposure is metered. It works from a world's radius in drawn pixels (`ScreenSize.ts`):
+
+- `SphereDetail.ts` picks one of five spheres, from 16 to 256 segments. Below half a pixel the sphere is not drawn. It hides the material and not the mesh, because labels and moons hang from the mesh.
+- `SurfaceMap.ts` loads a picture from a radius of 4 pixels, and releases it after 20 seconds below 1.5 pixels. Until then the world has the picture's average colour. Add new pictures to its `MAPS` table.
+- `Glints.ts` draws a world without a shape as a point of light, with a magnitude from its size, albedo, phase and distances.
+
+A new world takes part by having `parts` that list its spheres, maps and other meshes.
+
+### Asteroids
+
+`OrbitSwarm.ts` stores orbital elements once and moves the bodies in the vertex shader. `AsteroidBelt.ts` adds solid rocks for the few bodies beside the camera.
+
+### Adaptive resolution
+
+`AdaptiveResolution.ts` compares the median of 24 frames with the time that smooth motion needs, and changes the size of the scene's render target in five steps down to 58%. It undoes a step that does not help. Labels, panels and the canvas keep their full resolution. Turn the setting off before comparing performance or pictures.
+
 ### Alien X
 
-`AlienXBody.ts` describes half of the body as limbs and ellipsoids that flow into each other. `SmoothBody.ts` turns them into one closed mesh when the scene starts. Parts thinner than the sampling distance lose their ends, so keep radii above it.
+`AlienXBody.ts` describes half of the body as limbs and ellipsoids that flow into each other. `SmoothBody.ts` turns them into one closed mesh in a worker, on the way there. Parts thinner than the sampling distance lose their ends, so keep radii above it.
 
 ### Black hole
 
@@ -130,11 +150,13 @@ Automatic exposure reaches hundreds of times near the outer planets. Wrap unlit 
 
 ### Assets and model residency
 
-Textures are shared through the scene asset manager. Failed textures receive a neutral fallback and an explicit retry action. Model entities share in-flight promises and discard late results after disposal or eviction.
+Textures are shared through the scene asset manager. Pictures of worlds are decoded off the main thread, and their memory is freed once the GPU has a copy. Failed textures receive a neutral fallback and an explicit retry action. Model entities share in-flight promises and discard late results after disposal or eviction.
 
 Quantumania loads through a sequential queue that suspends when the area is hidden. Arishem and its interiors load on approach or selection. The GLTF loader itself is imported on demand.
 
-After 30 active wall-clock seconds away from a model area, its owned resources are evicted. Navigation targets survive eviction, and returning reloads the models. Shared Solar textures remain resident.
+After 30 active wall-clock seconds away from a model area, its owned resources are evicted. Navigation targets survive eviction, and returning reloads the models. Pictures of worlds have their own rule; see [Level of detail](#level-of-detail).
+
+After adding a model, run `python scripts/optimize_assets.py` in `cosmos-app`. It needs NumPy and Pillow. It stores positions in 16 bits and pictures as WebP, compares the result with the original, and then replaces the file.
 
 ### Simulation
 
@@ -160,7 +182,8 @@ Change configuration at its owning module rather than duplicating values across 
 
 | Setting | Low | Medium (default) | High |
 |---|---|---|---|
-| Main / Kuiper belt representatives | 500 / 125 | 1000 / 250 | 2000 / 500 |
+| Main belt representatives | 1500 | 4000 | 8000 |
+| Largest picture of a world (pixels wide) | 2048 | 4096 | 4096 |
 | Stars | 5000 | 14000 | 24000 |
 | Milky Way map (per cube face) | 512 | 1024 | 1024 |
 | Fine procedural detail | Off | On | On |

@@ -41,6 +41,7 @@ export default function App() {
     const [currentSystem, setCurrentSystem] = useState('Solar System');
     const [entities, setEntities] = useState<EntityInfo[]>([]);
     const [quality, setQuality] = useState<QualityLevel>(getSavedQuality);
+    const [adaptive, setAdaptive] = useState(saved.adaptive);
     const [assetStatus, setAssetStatus] = useState(EMPTY_ASSET_STATUS);
     const [sceneError, setSceneError] = useState<string | null>(null);
     const [lockedEntity, setLockedEntity] = useState<EntityInfo | null>(null);
@@ -51,7 +52,7 @@ export default function App() {
     const [darkSideFill, setDarkSideFill] = useState(saved.darkSideFill);
     const [starting, setStarting] = useState(true);
     const [showTitle, setShowTitle] = useState(true);
-    const settingsRef = useRef({ quality, showLabels, timeScale, paused: isPaused, darkSideFill, diagnostics, epoch, showOrbits, fiction, autoExposure, jetEnabled });
+    const settingsRef = useRef({ quality, showLabels, timeScale, paused: isPaused, darkSideFill, diagnostics, epoch, showOrbits, fiction, autoExposure, adaptive, jetEnabled });
     const closeRadar = useCallback(() => {
         setShowRadarList(false);
         radarButtonRef.current?.focus();
@@ -113,15 +114,15 @@ export default function App() {
     }, [closeRadar]);
     // Apply with the interface update: entering the jet clears held keys, so a delay could drop a new one.
     useLayoutEffect(() => {
-        const settings = { quality, showLabels, timeScale, paused: isPaused, darkSideFill, diagnostics, epoch, showOrbits, fiction, autoExposure, jetEnabled };
+        const settings = { quality, showLabels, timeScale, paused: isPaused, darkSideFill, diagnostics, epoch, showOrbits, fiction, autoExposure, adaptive, jetEnabled };
         settingsRef.current = settings;
         controllerRef.current?.configure(settings);
         saveQuality(quality);
-    }, [quality, showLabels, timeScale, isPaused, darkSideFill, diagnostics, epoch, showOrbits, fiction, autoExposure, jetEnabled]);
+    }, [quality, showLabels, timeScale, isPaused, darkSideFill, diagnostics, epoch, showOrbits, fiction, autoExposure, adaptive, jetEnabled]);
     useEffect(() => {
-        savePreferences({ showLabels, showUI, showOrbits, autoExposure, fiction, timeScale,
+        savePreferences({ showLabels, showUI, showOrbits, autoExposure, fiction, adaptive, timeScale,
             paused: isPaused, darkSideFill, diagnostics, showInfo: infoPreference, epoch: customEpoch });
-    }, [showLabels, showUI, showOrbits, autoExposure, fiction, timeScale, isPaused, darkSideFill, diagnostics, infoPreference, customEpoch]);
+    }, [showLabels, showUI, showOrbits, autoExposure, fiction, adaptive, timeScale, isPaused, darkSideFill, diagnostics, infoPreference, customEpoch]);
     return (
         <div className="container">
 
@@ -183,6 +184,7 @@ export default function App() {
                                 fiction={fiction} onFictionChange={setFiction}
                                 quality={quality}
                                 onQualityChange={setQuality}
+                                adaptive={adaptive} onAdaptiveChange={setAdaptive}
                                 onResetView={resetView}
                                 darkSideFill={darkSideFill}
                                 onDarkSideFillChange={setDarkSideFill}

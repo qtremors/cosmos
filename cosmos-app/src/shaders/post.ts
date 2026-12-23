@@ -14,13 +14,17 @@ const isolateBright = Fn(([light, exposure]: [Vec3, Float]) => {
     return c.div(peak.mul(0.25).add(1));
 }).setLayout({ name: 'isolateBright', type: 'vec3', inputs: [{ name: 'light', type: 'vec3' }, { name: 'exposure', type: 'float' }] });
 
-/** 13-tap downsample. The first pass is given the exposure, and also isolates bright light. */
-export const downsample = (source: TextureNode, texel: Texel, exposure?: Float) => Fn(() => {
+/** The first pass keeps bright light only. It has the most pixels, so four samples of four pixels each must do. */
+export const brightLight = (source: TextureNode, texel: Texel, exposure: Float) => Fn(() => {
     const at = uv();
-    const fetch = (x: number, y: number): Vec3 => {
-        const light = max(source.sample(at.add(vec2(x, y).mul(texel))).rgb, vec3(0));
-        return exposure ? isolateBright(light, exposure) : light;
-    };
+    const fetch = (x: number, y: number): Vec3 => isolateBright(max(source.sample(at.add(vec2(x, y).mul(texel))).rgb, vec3(0)), exposure);
+    return vec4(fetch(-1, -1).add(fetch(1, -1)).add(fetch(-1, 1)).add(fetch(1, 1)).mul(0.25), 1);
+})();
+
+/** 13-tap downsample. */
+export const downsample = (source: TextureNode, texel: Texel) => Fn(() => {
+    const at = uv();
+    const fetch = (x: number, y: number): Vec3 => source.sample(at.add(vec2(x, y).mul(texel))).rgb;
     const sum = (offsets: [number, number][]) => offsets.map(([x, y]) => fetch(x, y)).reduce((total, light) => total.add(light));
     const inner = sum([[-1, -1], [1, -1], [-1, 1], [1, 1]]).add(fetch(0, 0)).mul(0.125);
     const edges = sum([[-2, 0], [2, 0], [0, -2], [0, 2]]).mul(0.0625);
@@ -28,13 +32,11 @@ export const downsample = (source: TextureNode, texel: Texel, exposure?: Float) 
     return vec4(inner.add(edges).add(corners), 1);
 })();
 
-/** 9-tap tent filter, added onto the next larger level. */
+/** Tent filter, added onto the next larger level. Four samples between texels do the work of nine on them. */
 export const upsample = (source: TextureNode, texel: Texel) => Fn(() => {
-    const at = uv(), sum = vec3(0).toVar();
-    for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) {
-        sum.addAssign(source.sample(at.add(vec2(x, y).mul(texel))).rgb.mul((x ? 1 : 2) * (y ? 1 : 2) / 16));
-    }
-    return vec4(sum, 1);
+    const at = uv();
+    const fetch = (x: number, y: number): Vec3 => source.sample(at.add(vec2(x, y).mul(texel))).rgb;
+    return vec4(fetch(-0.5, -0.5).add(fetch(0.5, -0.5)).add(fetch(-0.5, 0.5)).add(fetch(0.5, 0.5)).mul(0.25), 1);
 })();
 
 /** Scene and bloom to the display's colours. The overlay is already display-referred. */

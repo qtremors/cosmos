@@ -1,7 +1,7 @@
-import { Discard, Fn, If, abs, asin, atan, attribute, cameraProjectionMatrix, cameraViewMatrix, dot, exp, float, max, mix, positionGeometry, pow, smoothstep, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, abs, asin, atan, attribute, cameraProjectionMatrix, cameraViewMatrix, exp, float, max, mix, positionGeometry, pow, smoothstep, varying, vec2, vec3, vec4 } from 'three/tsl';
 import type { CubeTextureNode, TextureNode, UniformNode } from 'three/webgpu';
 import { snoise, type Float, type Vec3 } from './functions';
-import { pixelQuad } from './points';
+import { pixelQuad, starGlow, starLight, starSize } from './points';
 
 const square = (x: Float): Float => x.mul(x);
 
@@ -52,22 +52,15 @@ export const milkyWay = (brightness: TextureNode, toGalactic: UniformNode<'mat3'
 export const backdrop = (sky: CubeTextureNode, inverseExposure: Float) => vec4(sky.sample(positionGeometry).rgb.mul(inverseExposure), 1);
 
 /** Stars are drawn as small quads because WebGPU has no points larger than a pixel. */
-export const stars = (pixelRatio: Float, inverseExposure: Float) => {
+export const stars = (inverseExposure: Float) => {
     const magnitude = attribute<'float'>('magnitude', 'float');
-    // Compress the enormous real brightness range so that faint stars still register.
-    const color = varying(attribute<'vec3'>('starColor', 'vec3').mul(pow(10, magnitude.sub(1).mul(-0.232)).mul(2.2)));
-    const corner = varying(positionGeometry.xy);
+    const color = varying(attribute<'vec3'>('starColor', 'vec3').mul(starLight(magnitude)));
     return {
         vertex: Fn(() => {
             // Directions only: catalogued stars are too distant for any parallax here.
             const view = cameraViewMatrix.mul(vec4(attribute<'vec3'>('direction', 'vec3').mul(200_000), 0)).xyz;
-            const size = smoothstep(3.5, -1.5, magnitude).mul(2.6).add(2.2).mul(pixelRatio);
-            return pixelQuad(cameraProjectionMatrix.mul(vec4(view, 1)), size);
+            return pixelQuad(cameraProjectionMatrix.mul(vec4(view, 1)), starSize(magnitude));
         })(),
-        fragment: Fn(() => {
-            const glow = exp(dot(corner, corner).mul(-3)).sub(0.05).toVar();
-            If(glow.lessThanEqual(0), () => { Discard(); });
-            return vec4(color.mul(glow).mul(inverseExposure), 1);
-        })(),
+        fragment: starGlow(color.mul(inverseExposure)),
     };
 };

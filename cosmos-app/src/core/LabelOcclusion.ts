@@ -13,22 +13,24 @@ export function covers(point: THREE.Vector3, centre: THREE.Vector3, radius: numb
 
 /** Page elements ignore the depth buffer, so labels behind a world are hidden here instead. */
 export class LabelOcclusion {
-    private labels: { element: HTMLElement; owner: THREE.Object3D }[] = [];
+    private labels: { label: CSS2DObject; owner: THREE.Object3D }[] = [];
     private centres: THREE.Vector3[];
     private point = new THREE.Vector3();
 
     constructor(scene: THREE.Object3D, private blockers: LabelBlocker[]) {
-        scene.traverse(object => { if (object instanceof CSS2DObject && object.parent) this.labels.push({ element: object.element, owner: object.parent }); });
+        scene.traverse(object => { if (object instanceof CSS2DObject && object.parent) this.labels.push({ label: object, owner: object.parent }); });
         this.centres = blockers.map(() => new THREE.Vector3());
     }
 
     /** Call after the bodies have set their own label opacity for this frame. */
     update(camera: THREE.Camera): void {
         this.blockers.forEach((blocker, index) => blocker.mesh.getWorldPosition(this.centres[index]).sub(camera.position));
-        for (const { element, owner } of this.labels) {
-            if (element.style.opacity === '0') continue;
+        for (const { label, owner } of this.labels) {
+            // Labels that cannot be seen are left out of the page altogether.
+            label.visible = label.element.style.opacity !== '0';
+            if (!label.visible) continue;
             owner.getWorldPosition(this.point).sub(camera.position);
-            if (this.blockers.some((blocker, index) => blocker.mesh !== owner && covers(this.point, this.centres[index], blocker.radius))) element.style.opacity = '0';
+            if (this.blockers.some((blocker, index) => blocker.mesh !== owner && covers(this.point, this.centres[index], blocker.radius))) label.visible = false;
         }
     }
 }

@@ -90,13 +90,47 @@ test('mobile panels fit the viewport and settings remain reachable', async ({ pa
 
 test('texture failures have a visible retry path', async ({ page }) => {
     let failed = true;
-    await page.route('**/textures/2k_mercury.jpg', route => failed ? route.abort('failed') : route.continue());
+    await page.route('**/textures/earth_day.jpg', route => failed ? route.abort('failed') : route.continue());
     await page.goto('/');
     await expect(page.getByRole('button', { name: 'Retry loading' })).toBeVisible();
     failed = false;
     await page.getByRole('button', { name: 'Retry loading' }).click();
     await expect(page.getByRole('button', { name: 'Retry loading' })).toHaveCount(0);
     await expect(page.locator('canvas')).toBeVisible();
+});
+
+test('pictures of worlds load on the way there, and no sooner', async ({ page }) => {
+    const pictures: string[] = [];
+    page.on('request', request => { const url = new URL(request.url()); if (url.pathname.startsWith('/textures/')) pictures.push(url.pathname.slice(10)); });
+    await page.addInitScript(() => localStorage.setItem('cosmos-quality', 'low'));
+    await page.goto('/?profile=1');
+    // The opening view is beside Earth.
+    await expect.poll(() => pictures).toEqual(expect.arrayContaining(['earth_day.jpg', 'earth_night.jpg', 'earth_surface.jpg', '2k_earth_clouds.jpg']));
+    const measured = async (key: string) => Number(JSON.parse(await page.locator('[data-performance]').textContent() ?? '{}')[key]);
+    await expect.poll(() => measured('samples'), { timeout: 20_000 }).toBeGreaterThan(3);
+    for (const world of ['mars', 'jupiter', 'neptune', 'mercury', 'alienx', 'Pluto']) expect(pictures.join(' ')).not.toContain(world);
+    expect(await measured('triangles')).toBeLessThan(110_000);
+
+    await page.getByRole('button', { name: 'Explore objects and settings' }).click();
+    await page.locator('.object-item .name').getByText('Mars', { exact: true }).click();
+    await expect.poll(() => pictures).toContain('2k_mars.jpg');
+    expect(pictures.join(' ')).not.toContain('jupiter');
+    expect(new Set(pictures).size).toBe(pictures.length);
+});
+
+test('adaptive resolution can be switched off and stays off', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('cosmos-quality', 'low'));
+    await page.goto('/?profile=1');
+    const scale = async () => Number(JSON.parse(await page.locator('[data-performance]').textContent() ?? '{}').resolutionScale);
+    await expect(page.locator('[data-performance]')).toBeAttached({ timeout: 20_000 });
+    await page.getByRole('button', { name: 'Explore objects and settings' }).click();
+    const setting = page.getByRole('button', { name: 'Adaptive resolution' });
+    await expect(setting).toHaveAttribute('aria-pressed', 'true');
+    await setting.click();
+    await expect.poll(scale).toBe(1);
+    await page.reload();
+    await page.getByRole('button', { name: 'Explore objects and settings' }).click();
+    await expect(setting).toHaveAttribute('aria-pressed', 'false');
 });
 
 test('distant cosmic models are deferred and all Quantumania models load on selection', async ({ page }) => {
@@ -187,6 +221,9 @@ test('pause freezes scene time while camera flight remains available', async ({ 
     await page.getByRole('button', { name: 'Close objects and settings' }).click();
     const profile = () => page.locator('[data-performance]').textContent().then(text => JSON.parse(text!));
     await expect.poll(async () => (await profile()).samples).toBeGreaterThan(20);
+    // The readout is renewed only now and then, and may still show a moment before the pause.
+    const old = await page.locator('[data-performance]').textContent();
+    await expect(page.locator('[data-performance]')).not.toHaveText(old!);
     const first = await profile();
     await page.locator('canvas').focus();
     await page.keyboard.down('w');

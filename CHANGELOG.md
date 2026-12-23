@@ -2,11 +2,23 @@
 
 > **Project:** Cosmos
 >
-> **Version:** 0.1.3
+> **Version:** 0.1.4
 >
 > **Last Updated:** 2026-12-23
 
 ---
+
+## [0.1.4] - 2026-12-23
+
+- Give Io, Europa, Ganymede, Callisto, Triton and 18 other moons and dwarf planets surfaces of their own, painted after spacecraft pictures.
+- Show planets and moons that are too far away to have a shape as points of light, as bright as they would really be.
+- Replace the crowded asteroid markers with four times as many faint bodies, add Jupiter's Trojans, and show nearby asteroids as solid rocks. The belts now orbit the same way as the planets.
+- Lower the drawing resolution while motion is not smooth, and restore it when there is time to spare. Settings has a switch for it.
+- Load pictures of worlds on approach, and release them after leaving.
+- Shrink the 3D models from 53 MB to 9 MB and Alien X's star map from 4.9 MB to 0.15 MB.
+- Draw distant worlds with fewer triangles and close ones with more, and move the asteroids on the GPU.
+- Build Alien X in the background on the way there.
+- Draw less often while another window has the focus.
 
 ## [0.1.3] - 2026-12-23
 

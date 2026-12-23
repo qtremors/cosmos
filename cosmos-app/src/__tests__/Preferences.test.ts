@@ -8,7 +8,7 @@ afterEach(() => vi.restoreAllMocks());
 
 it('restores preferences and the existing graphics-quality choice across sessions', () => {
     const chosen = { showLabels: false, showUI: false, showOrbits: false, autoExposure: false,
-        fiction: false, paused: true, diagnostics: true, timeScale: TIME_PRESETS.HOUR_6,
+        fiction: false, paused: true, diagnostics: true, adaptive: false, timeScale: TIME_PRESETS.HOUR_6,
         darkSideFill: 0.7, showInfo: true, epoch: Date.parse('2001-02-03T04:05:00Z') / 1000 };
     savePreferences(chosen);
     saveQuality('low');

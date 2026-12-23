@@ -1,5 +1,3 @@
-import * as THREE from 'three';
-
 export type Point = readonly [x: number, y: number, z: number];
 
 /** Part of a body. `blend` is how far its surface flows into the parts listed before it. */
@@ -41,8 +39,11 @@ export function bodyDistance(parts: readonly Part[], x: number, y: number, z: nu
 
 const BLOCK = 4;
 
+/** Corners, the direction each one faces, and triangles. Plain numbers, so that a worker can make them and hand them over. */
+export interface Skin { positions: Float32Array<ArrayBuffer>; normals: Float32Array<ArrayBuffer>; indices: Uint32Array<ArrayBuffer> }
+
 /** One closed skin over all the parts, without seams where they meet. */
-export function createSmoothBody(parts: readonly Part[], bounds: { half: number; bottom: number; top: number; back: number; front: number }, cell: number): THREE.BufferGeometry {
+export function smoothSkin(parts: readonly Part[], bounds: { half: number; bottom: number; top: number; back: number; front: number }, cell: number): Skin {
     // Whole blocks, with the middle of the body on a grid line.
     const blocks = (size: number) => Math.ceil(size / cell / BLOCK) * BLOCK;
     const half = blocks(bounds.half), cells = [half * 2, blocks(bounds.top - bounds.bottom), blocks(bounds.front - bounds.back)];
@@ -107,9 +108,5 @@ export function createSmoothBody(parts: readonly Part[], bounds: { half: number;
         quad(field[at(i, j + 1, k)], () => vertex(i - 1, j, k - 1), () => vertex(i - 1, j, k), () => vertex(i, j, k), () => vertex(i, j, k - 1));
         quad(field[at(i, j, k + 1)], () => vertex(i - 1, j - 1, k), () => vertex(i, j - 1, k), () => vertex(i, j, k), () => vertex(i - 1, j, k));
     }
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-    geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
-    geometry.setIndex(indices);
-    return geometry;
+    return { positions: new Float32Array(positions), normals: new Float32Array(normals), indices: new Uint32Array(indices) };
 }

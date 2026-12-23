@@ -42,7 +42,7 @@ beforeEach(() => {
     mount = document.createElement('div'); document.body.append(mount);
     options = {
         quality: 'low', showLabels: true, timeScale: 1, paused: false, darkSideFill: 0.15, diagnostics: false,
-        epoch: Date.parse('2026-10-20') / 1000, showOrbits: true, fiction: true, autoExposure: true, radarButton: null,
+        epoch: Date.parse('2026-10-20') / 1000, showOrbits: true, fiction: true, autoExposure: true, adaptive: false, radarButton: null,
         onDate: vi.fn(), onAssets: vi.fn(), onError: vi.fn(), onEntities: vi.fn(), onSpeed: vi.fn(), onLockedInfo: vi.fn(),
         onNearest: vi.fn(), onSystem: vi.fn(), onLock: vi.fn(), onCloseRadar: vi.fn(), onToggleLabels: vi.fn(), onToggleHUD: vi.fn(), onPerformance: vi.fn(),
     };

@@ -5,7 +5,7 @@ import { localLightUniforms, updateLocalLight } from '../core/LocalLight';
 import { UNITS_PER_AU, kmToUnits } from '../core/PhysicalScale';
 import { SceneAssets } from '../core/SceneAssets';
 import { installSolarOcclusion } from '../core/SolarOcclusion';
-import { addCrateredGround, groundSeed } from '../materials/PlanetSurface';
+import { addGround, groundSeed } from '../materials/PlanetSurface';
 import { SunlitMaterial } from '../materials/SunlitMaterial';
 import { AIR, Atmosphere } from '../objects/common/Atmosphere';
 import { PlanetRings, bandProfile } from '../objects/common/PlanetRings';
@@ -41,7 +41,7 @@ describe('planet lighting', () => {
     it('adds eclipses without discarding a material’s own surface or render hook', () => {
         const material = new SunlitMaterial();
         material.limbDarkening = 0.3;
-        addCrateredGround(material, 2, groundSeed('Io'));
+        addGround(material, 2, { seed: groundSeed('Io') });
         const { colorNode, normalNode } = material;
         const mesh = new THREE.Mesh(new THREE.SphereGeometry(1), material), hook = vi.fn();
         mesh.onBeforeRender = hook;
