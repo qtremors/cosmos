@@ -1,7 +1,9 @@
 import * as THREE from 'three';
+import { CustomMaterial, type Uniforms } from '../materials/CustomMaterial';
 
 export interface PerformanceSnapshot {
     quality: string;
+    graphics: string;
     system: string;
     samples: number;
     frameMsP50: number;
@@ -68,7 +70,7 @@ export function resourceEstimates(root: THREE.Object3D) {
             const materials = Array.isArray(object.material) ? object.material : [object.material];
             for (const material of materials) {
                 Object.values(material).forEach(addTexture);
-                if (material instanceof THREE.ShaderMaterial) Object.values(material.uniforms).forEach(uniform => {
+                if (material instanceof CustomMaterial) Object.values(material.uniforms as Uniforms).forEach(uniform => {
                     if (Array.isArray(uniform.value)) uniform.value.forEach(addTexture); else addTexture(uniform.value);
                 });
             }
@@ -76,7 +78,7 @@ export function resourceEstimates(root: THREE.Object3D) {
         if (object instanceof THREE.PointLight || object instanceof THREE.SpotLight || object instanceof THREE.DirectionalLight) {
             const map = object.shadow.map;
             // Colour texture plus an estimated 32-bit depth buffer, excluding driver overhead.
-            if (map) shadowBytes += map.width * map.height * 8 * (map instanceof THREE.WebGLCubeRenderTarget ? 6 : 1);
+            if (map) shadowBytes += map.width * map.height * 8 * ('isCubeRenderTarget' in map ? 6 : 1);
         }
     });
     const arrays = new Set<ArrayBufferView>();

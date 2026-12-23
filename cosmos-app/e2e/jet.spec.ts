@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 test('pilots a ship with thrust, banking, momentum and braking after panel clicks', async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', error => errors.push(error.message));
-    page.on('console', message => { if (message.type() === 'error' && message.text().includes('THREE.WebGLProgram')) errors.push(message.text()); });
+    page.on('console', message => { if (message.type() === 'error' && /THREE|WebGPU|WebGL|WGSL/.test(message.text())) errors.push(message.text()); });
     await page.addInitScript(() => localStorage.setItem('cosmos-quality', 'low'));
     await page.goto('/');
     await page.getByRole('button', { name: 'Fly jet', exact: true }).click();

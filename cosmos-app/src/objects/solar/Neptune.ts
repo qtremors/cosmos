@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { SceneAssets } from '../../core/SceneAssets';
 import { BODY_DATA } from '../../core/BodyData';
-import { addLimbDarkening } from '../../materials/PlanetSurface';
 import { Planet } from '../common/Planet';
 import { PlanetRings, bandProfile } from '../common/PlanetRings';
 
@@ -15,7 +14,7 @@ const RINGS = [
 export class Neptune extends Planet {
     constructor(assets = new SceneAssets()) {
         super('NEPTUNE', assets, '/textures/2k_neptune.jpg', 0.8);
-        addLimbDarkening(this.mesh.material, 0.4);
+        this.mesh.material.limbDarkening = 0.4;
         this.addMoon({ name: 'Triton', color: 0xb5b5b0 });
         const innerKm = 40000, outerKm = 64000;
         this.bodyFrame.add(new PlanetRings(this.radius, BODY_DATA.Neptune.polarKm! / BODY_DATA.Neptune.equatorialKm!, {

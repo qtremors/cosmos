@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 test('Strict Mode owns one animation loop and radar survives HUD toggles', async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', error => errors.push(error.message));
-    page.on('console', message => { if (message.type() === 'error' && message.text().includes('THREE.WebGLProgram')) errors.push(message.text()); });
+    page.on('console', message => { if (message.type() === 'error' && /THREE|WebGPU|WebGL|WGSL/.test(message.text())) errors.push(message.text()); });
     await page.addInitScript(() => {
         const pending = new Map<number, string>();
         Object.defineProperty(window, '__pendingFrames', { value: pending });
@@ -133,7 +133,7 @@ test('losing focus clears a movement key even without keyup', async ({ page }) =
 test('black-hole top view compiles at low shader quality', async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', error => errors.push(error.message));
-    page.on('console', message => { if (message.type() === 'error' && message.text().includes('THREE.WebGLProgram')) errors.push(message.text()); });
+    page.on('console', message => { if (message.type() === 'error' && /THREE|WebGPU|WebGL|WGSL/.test(message.text())) errors.push(message.text()); });
     await page.goto('/');
     await page.getByRole('button', { name: 'Explore objects and settings' }).click();
     await page.getByRole('button', { name: 'Low', exact: true }).click();
@@ -196,14 +196,19 @@ test('pause freezes scene time while camera flight remains available', async ({ 
 });
 
 test('separate render passes isolate solar light from quantum materials', async ({ page }) => {
-    await page.goto('/');
+    // A page without the app, which would compete for the graphics hardware.
+    await page.route('**/blank', route => route.fulfill({ contentType: 'text/html', body: '<!doctype html>' }));
+    await page.goto('/blank');
     const result = await page.evaluate(async () => {
-        // Load the same runtime modules through Vite for a small real WebGL regression scene.
+        // Load the same runtime modules through Vite for a small real regression scene.
         const modulePath = '/src/core/SystemRenderer.ts';
         const rendererModule = await import(/* @vite-ignore */ modulePath);
         const threePath = '/node_modules/.vite/deps/three.js';
         const THREE = await import(/* @vite-ignore */ threePath);
-        const renderer = new THREE.WebGLRenderer({ preserveDrawingBuffer: true }); renderer.setSize(32, 32);
+        const webgpuPath = '/node_modules/.vite/deps/three_webgpu.js';
+        const { WebGPURenderer } = await import(/* @vite-ignore */ webgpuPath);
+        const renderer = new WebGPURenderer(); await renderer.init();
+        const target = new THREE.RenderTarget(32, 32); renderer.setRenderTarget(target);
         const root = new THREE.Scene(); root.background = new THREE.Color(0);
         const camera = new THREE.OrthographicCamera(-2, 2, 1, -1, 0.1, 10); camera.position.z = 3;
         const light = new THREE.DirectionalLight(0xff0000, 0); light.position.z = 2;
@@ -211,11 +216,11 @@ test('separate render passes isolate solar light from quantum materials', async 
         const left = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: 0xffffff })); left.position.x = -1;
         const right = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: 0xffffff })); right.position.x = 1;
         const world = new rendererModule.SystemRenderer(root, [left, light], [right, new THREE.AmbientLight(0xffffff, 1)], []);
-        const read = (x: number) => { const pixel = new Uint8Array(4); const gl = renderer.getContext(); gl.readPixels(x, 16, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel); return [...pixel]; };
-        world.render(renderer, camera, true, true); const darkSolar = read(8), quantumBefore = read(24);
+        const read = async (x: number) => [...await renderer.readRenderTargetPixelsAsync(target, x, 16, 1, 1)].slice(0, 4);
+        world.render(renderer, camera, true, true); const darkSolar = await read(8), quantumBefore = await read(24);
         light.intensity = 5;
-        world.render(renderer, camera, true, true); const litSolar = read(8), quantumAfter = read(24);
-        geometry.dispose(); left.material.dispose(); right.material.dispose(); renderer.dispose(); renderer.forceContextLoss();
+        world.render(renderer, camera, true, true); const litSolar = await read(8), quantumAfter = await read(24);
+        geometry.dispose(); left.material.dispose(); right.material.dispose(); target.dispose(); await renderer.dispose();
         return { darkSolar, litSolar, quantumBefore, quantumAfter };
     });
     expect(result.litSolar[0]).toBeGreaterThan(result.darkSolar[0] + 50);
@@ -256,7 +261,7 @@ test('scientific view includes added real bodies and keeps a tiny moon in physic
 test('accelerated ephemeris keeps the camera close to Earth and viewing aids can be disabled', async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', error => errors.push(error.message));
-    page.on('console', message => { if (message.type() === 'error' && message.text().includes('THREE.WebGLProgram')) errors.push(message.text()); });
+    page.on('console', message => { if (message.type() === 'error' && /THREE|WebGPU|WebGL|WGSL/.test(message.text())) errors.push(message.text()); });
     await page.addInitScript(() => localStorage.setItem('cosmos-quality', 'low'));
     await page.goto('/?profile=1');
     await page.getByRole('button', { name: 'Explore objects and settings' }).click();
@@ -294,7 +299,7 @@ test('Arishem remains discoverable by default and loads its actual model system 
     const errors: string[] = [];
     const models: string[] = [];
     page.on('pageerror', error => errors.push(error.message));
-    page.on('console', message => { if (message.type() === 'error' && message.text().includes('THREE.WebGLProgram')) errors.push(message.text()); });
+    page.on('console', message => { if (message.type() === 'error' && /THREE|WebGPU|WebGL|WGSL/.test(message.text())) errors.push(message.text()); });
     page.on('request', request => { if (request.url().endsWith('.glb')) models.push(request.url()); });
     await page.addInitScript(() => localStorage.setItem('cosmos-quality', 'low'));
     await page.goto('/?profile=1');

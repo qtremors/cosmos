@@ -24,8 +24,9 @@ describe('catalogued sky', () => {
     });
 
     it('places real stars, brightest first', () => {
-        const position = catalogue.getAttribute('position'), magnitude = catalogue.getAttribute('magnitude');
+        const position = catalogue.getAttribute('direction'), magnitude = catalogue.getAttribute('magnitude');
         expect(position.count).toBe(24000);
+        expect(catalogue.instanceCount).toBe(24000);
         const star = (index: number) => new THREE.Vector3().fromBufferAttribute(position, index);
         expect(degreesApart(star(0), fromEquatorial(101.2872, -16.7161))).toBeLessThan(0.01); // Sirius
         expect(degreesApart(star(1), fromEquatorial(95.988, -52.6957))).toBeLessThan(0.01); // Canopus

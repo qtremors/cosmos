@@ -5,10 +5,7 @@ import { PanelToggle } from './PanelToggle';
 export function PerformancePanel({ snapshot, onClose }: { snapshot: PerformanceSnapshot | null; onClose: () => void }) {
     const [collapsed, setCollapsed] = useState(false);
     const download = () => {
-        const gl = document.querySelector('canvas')?.getContext('webgl2');
-        const debug = gl?.getExtension('WEBGL_debug_renderer_info');
-        const renderer = debug ? gl?.getParameter(debug.UNMASKED_RENDERER_WEBGL) : 'Unavailable';
-        const url = URL.createObjectURL(new Blob([JSON.stringify({ recordedAt: new Date().toISOString(), renderer, userAgent: navigator.userAgent, viewport: [innerWidth, innerHeight, devicePixelRatio], measurement: 'CPU/wall timing and resource estimates; not total GPU memory', ...snapshot }, null, 2)], { type: 'application/json' }));
+        const url = URL.createObjectURL(new Blob([JSON.stringify({ recordedAt: new Date().toISOString(), userAgent: navigator.userAgent, viewport: [innerWidth, innerHeight, devicePixelRatio], measurement: 'CPU/wall timing and resource estimates; not total GPU memory', ...snapshot }, null, 2)], { type: 'application/json' }));
         const anchor = document.createElement('a'); anchor.href = url; anchor.download = 'cosmos-performance.json'; anchor.click();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
     };
@@ -17,6 +14,7 @@ export function PerformancePanel({ snapshot, onClose }: { snapshot: PerformanceS
         <div className="info-content" id="performance-content" hidden={collapsed}>
             {snapshot ? <>
                 <p>{snapshot.quality} · {snapshot.system} · {snapshot.samples} samples</p>
+                <p>{snapshot.graphics}</p>
                 <dl><dt>Frame time p50 / p95</dt><dd>{snapshot.frameMsP50} / {snapshot.frameMsP95} ms</dd>
                     <dt>Update/render p95</dt><dd>{snapshot.updateRenderMsP95} ms</dd>
                     <dt>Draw calls / triangles</dt><dd>{snapshot.drawCalls} / {snapshot.triangles.toLocaleString()}</dd>

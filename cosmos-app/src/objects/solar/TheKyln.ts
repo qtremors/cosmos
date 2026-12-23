@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { MeshBasicNodeMaterial } from 'three/webgpu';
 import { displayReferred } from '../../core/DisplayReferred';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { Cosmos } from '../../core/SDK';
@@ -85,7 +86,7 @@ export class TheKyln extends THREE.Group {
             this.structure.add(dock);
         }
 
-        const redLightMat = displayReferred(new THREE.MeshBasicMaterial({
+        const redLightMat = displayReferred(new MeshBasicNodeMaterial({
             color: 0xff2200,
             transparent: true,
             opacity: 0.9,
@@ -107,7 +108,7 @@ export class TheKyln extends THREE.Group {
             this.structure.add(pointLight);
         }
 
-        const blueLightMat = displayReferred(new THREE.MeshBasicMaterial({
+        const blueLightMat = displayReferred(new MeshBasicNodeMaterial({
             color: 0x00aaff,
             transparent: true,
             opacity: 0.8,
@@ -135,7 +136,7 @@ export class TheKyln extends THREE.Group {
         base.position.y = -8;
         this.structure.add(base);
 
-        const thrusterMat = displayReferred(new THREE.MeshBasicMaterial({
+        const thrusterMat = displayReferred(new MeshBasicNodeMaterial({
             color: 0xffaa00,
             transparent: true,
             opacity: 0.6,
@@ -155,7 +156,7 @@ export class TheKyln extends THREE.Group {
         }
 
         const glowGeo = new THREE.SphereGeometry(18, 32, 32);
-        const glowMat = displayReferred(new THREE.MeshBasicMaterial({
+        const glowMat = displayReferred(new MeshBasicNodeMaterial({
             color: 0x2244aa,
             transparent: true,
             opacity: 0.08,

@@ -1,24 +1,17 @@
-import type * as THREE from 'three';
+import { output, uniform, vec4 } from 'three/tsl';
+import type { NodeMaterial } from 'three/webgpu';
+import type { Float } from '../shaders/functions';
 
 /** Shared by every guide, marker and glow whose brightness is a viewing aid rather than reflected light. */
-const uniforms = { uInverseExposure: { value: 1 }, uAlphaGamma: { value: 1 } };
+export const displayUniforms = { uInverseExposure: uniform(1) };
+/** Blending happens in linear light, where translucency needs adjusting to look as it would on the canvas. */
+export const displayAlpha = (alpha: Float): Float => alpha.pow(1.9);
 
-/** Call once per frame. Linear blending needs translucency adjusted to look as it does on the canvas. */
-export function setDisplayExposure(exposure: number, linearBlending: boolean): void {
-    uniforms.uInverseExposure.value = 1 / exposure;
-    uniforms.uAlphaGamma.value = linearBlending ? 1.9 : 1;
-}
+/** Call once per frame. */
+export function setDisplayExposure(exposure: number): void { displayUniforms.uInverseExposure.value = 1 / exposure; }
 
 /** Keep an unlit material's appearance steady while automatic exposure compensates for faint sunlight. */
-export function displayReferred<T extends THREE.Material>(material: T): T {
-    material.onBeforeCompile = shader => {
-        Object.assign(shader.uniforms, uniforms);
-        shader.fragmentShader = shader.fragmentShader
-            .replace('#include <common>', '#include <common>\nuniform float uInverseExposure;\nuniform float uAlphaGamma;')
-            .replace('#include <tonemapping_fragment>', 'gl_FragColor.rgb *= uInverseExposure;\ngl_FragColor.a = pow(gl_FragColor.a, uAlphaGamma);\n#include <tonemapping_fragment>');
-    };
-    material.customProgramCacheKey = () => 'cosmos-display-referred-v1';
+export function displayReferred<T extends NodeMaterial>(material: T): T {
+    material.outputNode = vec4(output.rgb.mul(displayUniforms.uInverseExposure), displayAlpha(output.a));
     return material;
 }
-
-export const displayUniforms = uniforms;

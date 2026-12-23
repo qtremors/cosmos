@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { displayUniforms } from '../core/DisplayReferred';
 import { expect, it } from 'vitest';
 import { EntityCategory, type EntityInfo } from '../core/Entity';
 import { sceneExposure } from '../core/Lighting';
@@ -66,12 +67,13 @@ it('keeps the Sun visible at distant destinations without pulsing or distance sh
         expect(sun.visible).toBe(true);
         expect(sun.material.opacity).toBe(1);
     }
-    expect(sun.material.sizeAttenuation).toBe(false);
+    // A fixed size in pixels.
+    expect(sun.material.uniforms.uSize.value).toBe(24);
     // Its brightness cancels automatic exposure instead of following it.
-    expect(sun.material.customProgramCacheKey()).toBe('cosmos-display-referred-v1');
+    expect(sun.material.uniforms.uInverseExposure).toBe(displayUniforms.uInverseExposure);
     expect(sun.material.depthTest).toBe(true);
-    expect(sun.geometry.getAttribute('position').count).toBe(1);
-    const texture = sun.material.map as THREE.DataTexture;
+    expect(sun.geometry.getAttribute('centre').count).toBe(1);
+    const texture = sun.material.uniforms.uPicture.value as THREE.DataTexture;
     const pixels = texture.image.data!;
     expect(pixels[(16 * 32 + 16) * 4 + 3]).toBeGreaterThan(200);
     expect(pixels[3]).toBe(0);

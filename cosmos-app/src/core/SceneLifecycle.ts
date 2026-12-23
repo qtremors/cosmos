@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { CustomMaterial, type Uniforms } from '../materials/CustomMaterial';
 
 /** Own exactly one RAF chain, including during React's Strict Mode replay. */
 export function startAnimationLoop(update: (delta: number) => void): () => void {
@@ -39,8 +40,8 @@ export function disposeObject3D(root: THREE.Object3D): void {
             for (const material of materials) {
                 resources.add(material);
                 Object.values(material).forEach(addTexture);
-                if (material instanceof THREE.ShaderMaterial) {
-                    Object.values(material.uniforms).forEach(uniform => {
+                if (material instanceof CustomMaterial) {
+                    Object.values(material.uniforms as Uniforms).forEach(uniform => {
                         if (Array.isArray(uniform.value)) uniform.value.forEach(addTexture);
                         else addTexture(uniform.value);
                     });

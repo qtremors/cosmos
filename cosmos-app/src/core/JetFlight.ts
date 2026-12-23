@@ -47,7 +47,11 @@ export class JetFlight {
         const length = kmToUnits(JET_LENGTH_KM);
         const plume = new THREE.ConeGeometry(length * 0.045, length * 0.4, 8);
         plume.rotateX(-Math.PI / 2); plume.translate(0, 0, -length * 0.2);
-        const glow = new THREE.MeshBasicMaterial({ color: 0x69caff, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false, toneMapped: false });
+        const glow = new THREE.MeshBasicMaterial({
+            color: 0x69caff, transparent: true, opacity: 0.45, depthTest: false, depthWrite: false,
+            // Adds light without hiding the picture that the jet is laid over.
+            blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
+        });
         for (const side of [-1, 1]) {
             const engine = new THREE.Mesh(plume, glow);
             engine.position.set(side * 0.16 * length, -0.025 * length, -0.51 * length);
@@ -82,8 +86,6 @@ export class JetFlight {
                 const needsNormals = !object.geometry.hasAttribute('normal');
                 if (needsNormals) object.geometry.computeVertexNormals();
                 for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
-                    // Stable cabin lighting keeps the hull legible through solar exposure changes.
-                    material.toneMapped = false;
                     if (material instanceof THREE.MeshStandardMaterial) {
                         material.metalness = Math.min(0.35, material.metalness);
                         if (needsNormals) material.flatShading = false;

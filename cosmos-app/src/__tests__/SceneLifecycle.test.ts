@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
+import { vec4 } from 'three/tsl';
+import { CubeRenderTarget } from 'three/webgpu';
 import { disposeObject3D, startAnimationLoop } from '../core/SceneLifecycle';
+import { CustomMaterial } from '../materials/CustomMaterial';
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
@@ -55,10 +58,10 @@ it('disposes shared geometry, materials, uniform textures, and shadow targets on
     const root = new THREE.Group();
     const texture = new THREE.Texture();
     const geometry = new THREE.SphereGeometry();
-    const material = new THREE.ShaderMaterial({ uniforms: { color: { value: texture }, layers: { value: [texture] } } });
+    const material = new CustomMaterial({ color: { value: texture }, layers: { value: [texture] } }, { fragment: vec4(1) });
     root.add(new THREE.Mesh(geometry, material), new THREE.Mesh(geometry, material));
     const light = new THREE.PointLight();
-    light.shadow.map = new THREE.WebGLCubeRenderTarget(16);
+    light.shadow.map = new CubeRenderTarget(16);
     root.add(light);
     const spies = [geometry, material, texture, light.shadow.map].map(resource => vi.spyOn(resource, 'dispose'));
     disposeObject3D(root);

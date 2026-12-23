@@ -1,26 +1,31 @@
 import * as THREE from 'three';
+import type { WebGPURenderer } from 'three/webgpu';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createSceneController, type SceneOptions } from '../core/SceneController';
 import { SceneAssets } from '../core/SceneAssets';
 import { SystemManager, SystemId } from '../core/SystemManager';
 
 const probe = vi.hoisted(() => ({ camera: null as THREE.PerspectiveCamera | null, frame: null as FrameRequestCallback | null, now: 1000, disposed: false }));
-vi.mock('three', async importOriginal => {
-    const real = await importOriginal<typeof import('three')>();
-    class Renderer {
-        domElement = document.createElement('canvas');
-        shadowMap = { enabled: false, type: 0 };
-        info = { autoReset: true, reset() {}, render: { calls: 0, triangles: 0 }, memory: { geometries: 0, textures: 0 }, programs: [] };
-        setSize() {}
-        setPixelRatio() {}
-        clear() {}
-        clearDepth() {}
-        getPixelRatio() { return 1; }
-        render(scene: THREE.Scene, camera: THREE.PerspectiveCamera) { scene.updateMatrixWorld(true); camera.updateMatrixWorld(true); probe.camera = camera; }
-        dispose() { probe.disposed = true; }
+class FakeRenderer {
+    domElement = document.createElement('canvas');
+    shadowMap = { enabled: false, type: 0 };
+    autoClear = true;
+    toneMappingExposure = 1;
+    backend = {};
+    info = { autoReset: true, reset() {}, render: { drawCalls: 0, triangles: 0 }, memory: { geometries: 0, textures: 0, programs: 0 } };
+    setSize() {}
+    setPixelRatio() {}
+    setRenderTarget() {}
+    setClearColor() {}
+    getPixelRatio() { return 1; }
+    getDrawingBufferSize(size: THREE.Vector2) { return size.set(64, 32); }
+    render(scene: THREE.Object3D, camera: THREE.Camera) {
+        scene.updateMatrixWorld(true); camera.updateMatrixWorld(true);
+        if (camera instanceof THREE.PerspectiveCamera) probe.camera = camera;
     }
-    return { ...real, WebGLRenderer: Renderer };
-});
+    async dispose() { probe.disposed = true; }
+}
+const create = (settings: SceneOptions) => createSceneController(mount, settings, new FakeRenderer() as unknown as WebGPURenderer);
 
 let mount: HTMLDivElement;
 let controller: ReturnType<typeof createSceneController> | undefined;
@@ -46,7 +51,7 @@ afterEach(() => { controller?.dispose(); controller = undefined; mount.remove();
 function step() { probe.now += 16; probe.frame!(probe.now); }
 
 it('keeps nearest distance available while locked on an object', async () => {
-    controller = createSceneController(mount, options);
+    controller = create(options);
     await Promise.resolve();
     for (let i = 0; i < 20; i++) step();
     const earth = vi.mocked(options.onEntities).mock.lastCall![0].find(entity => entity.label === 'Earth')!;
@@ -57,7 +62,7 @@ it('keeps nearest distance available while locked on an object', async () => {
 });
 
 async function startLocked(label: string) {
-    controller = createSceneController(mount, { ...options, paused: true }); await Promise.resolve(); step();
+    controller = create({ ...options, paused: true }); await Promise.resolve(); step();
     const start = probe.camera!.position.clone();
     const world = vi.mocked(options.onEntities).mock.lastCall![0].find(entity => entity.label === label)!;
     controller.lock(world);
@@ -100,7 +105,7 @@ it('arrives at once when motion should be reduced', async () => {
 });
 
 it('holds distance steady with paused objects and a stopped turning jet, but updates it as objects orbit', () => {
-    controller = createSceneController(mount, { ...options, paused: true, jetEnabled: true });
+    controller = create({ ...options, paused: true, jetEnabled: true });
     for (let i = 0; i < 20; i++) step();
     const initial = vi.mocked(options.onNearest).mock.lastCall![0];
     controller.key('KeyA', true);
@@ -115,7 +120,7 @@ it('holds distance steady with paused objects and a stopped turning jet, but upd
 });
 
 it('excludes hidden destinations from next-object navigation in astronomy-only mode', () => {
-    controller = createSceneController(mount, options); step();
+    controller = create(options); step();
     controller.configure({ ...options, fiction: false }); step();
     probe.camera!.position.copy(SystemManager.QUANTUMANIA_CENTER); step();
     expect(SystemManager.getInstance().currentSystem).toBe(SystemId.QUANTUMANIA);
@@ -135,7 +140,7 @@ it('releases listeners, scene resources, renderer and mounted elements after a c
     const assetsDispose = vi.spyOn(SceneAssets.prototype, 'dispose');
     const geometryDispose = vi.spyOn(THREE.BufferGeometry.prototype, 'dispose');
     const docRemove = vi.spyOn(document, 'removeEventListener');
-    expect(() => createSceneController(mount, options)).toThrow('No texture');
+    expect(() => create(options)).toThrow('No texture');
     const handlers = add.mock.calls.filter(([name]) => ['keydown', 'keyup', 'blur', 'wheel'].includes(name));
     expect(handlers).toHaveLength(4);
     handlers.forEach(([name, listener]) => expect(remove).toHaveBeenCalledWith(name, listener));
@@ -149,7 +154,7 @@ it('releases listeners, scene resources, renderer and mounted elements after a c
 
 it('suppresses queued updates and clears mounted resources when setup fails after world creation', async () => {
     vi.stubGlobal('requestAnimationFrame', () => { throw new Error('RAF unavailable'); });
-    expect(() => createSceneController(mount, options)).toThrow('RAF unavailable');
+    expect(() => create(options)).toThrow('RAF unavailable');
     await Promise.resolve();
     expect(options.onEntities).not.toHaveBeenCalled();
     expect(probe.disposed).toBe(true);
@@ -159,7 +164,7 @@ it('suppresses queued updates and clears mounted resources when setup fails afte
 it('enters jet mode without loading other models, releases controls on blur and exits for object navigation', async () => {
     options.onJetEnabled = vi.fn();
     options.onJetStatus = vi.fn();
-    controller = createSceneController(mount, options); step();
+    controller = create(options); step();
     await Promise.resolve();
     expect(SceneAssets.prototype.loadModel).not.toHaveBeenCalled();
     controller.configure({ ...options, jetEnabled: true });
@@ -182,7 +187,7 @@ it('enters jet mode without loading other models, releases controls on blur and 
 
 it('keeps existing movement, roll, boost and spawn shortcuts active after panel-button clicks', () => {
     options.onJetEnabled = vi.fn();
-    controller = createSceneController(mount, options); step();
+    controller = create(options); step();
     controller.configure({ ...options, jetEnabled: true }); step();
     const panel = document.createElement('div'); panel.dataset.ui = '';
     const button = document.createElement('button'); panel.append(button); mount.append(panel); button.focus();
@@ -220,7 +225,7 @@ it('keeps existing movement, roll, boost and spawn shortcuts active after panel-
 });
 
 it('allows flight letters from settings sliders while preserving slider arrows and text editing', () => {
-    controller = createSceneController(mount, options); step();
+    controller = create(options); step();
     controller.configure({ ...options, jetEnabled: true }); step();
     const range = document.createElement('input'); range.type = 'range'; mount.append(range); range.focus();
     const steer = new KeyboardEvent('keydown', { code: 'KeyD', bubbles: true, cancelable: true });
@@ -241,7 +246,7 @@ it('allows flight letters from settings sliders while preserving slider arrows a
 
 it('holds boost cruise after Shift release and clears it when the window loses focus', () => {
     options.onJetFlight = vi.fn();
-    controller = createSceneController(mount, options); step();
+    controller = create(options); step();
     controller.configure({ ...options, jetEnabled: true }); step();
     controller.key('ShiftLeft', true);
     for (let i = 0; i < 60; i++) step();

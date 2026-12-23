@@ -1,12 +1,11 @@
 import * as THREE from 'three';
-import { detailUniform } from '../../core/Detail';
+import { uniform } from 'three/tsl';
 import { kmToUnits } from '../../core/PhysicalScale';
 import { localLightUniforms, updateLocalLight } from '../../core/LocalLight';
-import scattering from '../../shaders/atmosphere/scattering.glsl?raw';
-import vertexShader from '../../shaders/atmosphere/atmosphere.vert.glsl?raw';
-import fragmentShader from '../../shaders/atmosphere/atmosphere.frag.glsl?raw';
+import { CustomMaterial } from '../../materials/CustomMaterial';
+import { Eclipses } from '../../materials/Eclipses';
+import { atmosphere } from '../../shaders/atmosphere';
 
-export { scattering };
 type RGB = [number, number, number];
 export interface Air {
     /** Height over which the air thins by a factor of e. */
@@ -32,24 +31,21 @@ export const AIR = {
 } satisfies Record<string, Air>;
 
 /** Air that scatters sunlight, drawn as a shell around a body and sharing its flattened frame. */
-export class Atmosphere extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial> {
+export class Atmosphere extends THREE.Mesh<THREE.SphereGeometry, CustomMaterial> {
     constructor(radius: number, air: Air) {
         const top = 1 + kmToUnits(air.topKm) / radius;
-        const light = localLightUniforms();
-        super(new THREE.SphereGeometry(radius * top, 128, 64), new THREE.ShaderMaterial({
-            uniforms: {
-                ...light, uDetail: detailUniform, uRadius: { value: radius }, uTop: { value: top }, uScaleHeight: { value: kmToUnits(air.scaleHeightKm) / radius },
-                uGas: { value: new THREE.Vector3(...(air.gas ?? [0, 0, 0])) },
-                uHaze: { value: new THREE.Vector3(...(air.haze ?? [0, 0, 0])) },
-                uHazeAbsorption: { value: new THREE.Vector3(...(air.hazeAbsorption ?? [0, 0, 0])) },
-                uHazeForward: { value: air.hazeForward ?? 0 },
-            },
-            vertexShader,
-            fragmentShader: fragmentShader.replace('// SCATTERING_PLACEHOLDER', scattering),
+        const light = localLightUniforms(), eclipses = new Eclipses();
+        const amount = (value: RGB = [0, 0, 0]) => uniform(new THREE.Vector3(...value));
+        const uniforms = {
+            ...light, uRadius: uniform(radius), uTop: uniform(top), uScaleHeight: uniform(kmToUnits(air.scaleHeightKm) / radius),
+            uGas: amount(air.gas), uHaze: amount(air.haze), uHazeAbsorption: amount(air.hazeAbsorption), uHazeForward: uniform(air.hazeForward ?? 0),
+        };
+        super(new THREE.SphereGeometry(radius * top, 128, 64), new CustomMaterial(uniforms, { fragment: atmosphere(uniforms, eclipses.node) }, {
             transparent: true, depthWrite: false,
             // Add the scattered light and dim what lies behind it.
             blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
         }));
+        this.material.eclipses = eclipses;
         // After distant markers and orbit lines, so that haze covers them.
         this.renderOrder = 1;
         this.onBeforeRender = (_renderer, _scene, camera) => {

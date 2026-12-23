@@ -3,6 +3,7 @@ import { createWorld } from './World';
 import { FrameProfiler, resourceEstimates, type PerformanceSnapshot } from './Performance';
 import { orbitalSpeedKmS } from './OrbitalMechanics';
 import * as THREE from 'three';
+import type { WebGPURenderer } from 'three/webgpu';
 import { CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
 import { Cosmos } from './SDK';
 import { SystemManager, SystemId } from './SystemManager';
@@ -28,6 +29,7 @@ import { sunlitArrival } from './ArrivalView';
 import { sceneExposure } from './Lighting';
 import { setDisplayExposure } from './DisplayReferred';
 import { PostProcessing } from './PostProcessing';
+import { describeGraphics } from './Renderer';
 import { JetFlight, type JetFlightState } from './JetFlight';
 import type { JetStatus } from './JetConfig';
 
@@ -60,11 +62,13 @@ export interface SceneOptions extends SceneSettings {
 }
 export type SceneController = ReturnType<typeof createSceneController>;
 
-/** Owns the renderer, simulation, inputs, assets and teardown independently of React. */
-export function createSceneController(mount: HTMLDivElement, options: SceneOptions) {
-    const cleanup: (() => void)[] = [];
+export { createRenderer } from './Renderer';
+
+/** Owns the renderer it is given, simulation, inputs, assets and teardown independently of React. */
+export function createSceneController(mount: HTMLDivElement, options: SceneOptions, renderer: WebGPURenderer) {
+    const cleanup: (() => void)[] = [() => { void renderer.dispose(); }];
     try {
-        const controller = initializeSceneController(mount, options, cleanup);
+        const controller = initializeSceneController(mount, options, renderer, cleanup);
         cleanup.length = 0;
         return controller;
     } catch (error) {
@@ -75,7 +79,7 @@ export function createSceneController(mount: HTMLDivElement, options: SceneOptio
     }
 }
 
-function initializeSceneController(mount: HTMLDivElement, options: SceneOptions, cleanup: (() => void)[]) {
+function initializeSceneController(mount: HTMLDivElement, options: SceneOptions, renderer: WebGPURenderer, cleanup: (() => void)[]) {
     let disposed = false;
     cleanup.push(() => { disposed = true; });
     const cell = <T,>(current: T) => ({ current });
@@ -219,16 +223,6 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
     const radarBlips = radarBlipsRef.current;
     const assets = new SceneAssets(setAssetStatus);
     cleanup.push(() => assets.dispose());
-    let renderer: THREE.WebGLRenderer;
-    try {
-        renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true });
-    } catch {
-        assets.dispose();
-        jet.dispose();
-        queueMicrotask(() => { if (!disposed) setSceneError('Your browser could not start the 3D view. Try enabling hardware acceleration or using another browser.'); });
-        return { dispose() { disposed = true; }, lock() {}, unlock() {}, retry() {}, configure() {}, key() {}, resetView() {} };
-    }
-    cleanup.push(() => renderer.dispose());
     const post = new PostProcessing();
     cleanup.push(() => post.dispose());
     const resetInput = () => {
@@ -335,10 +329,8 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
     cameraRef.current = camera;
 
     renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.0;
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFShadowMap;
 
     // LABELS
     const labelRenderer = new CSS2DRenderer();
@@ -471,13 +463,11 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
     lastCameraPos.current.copy(camera.position);
     const solarObjects = [sun, mercury, venus, earth, mars, belt, kuiperBelt, jupiter, saturn, uranus, neptune, pluto, ...dwarfPlanets];
     const planetPositions = [mercury.position, venus.position, earth.position, mars.position, jupiter.position, saturn.position, uranus.position, neptune.position, pluto.position];
-    const onContextLost = (event: Event) => {
-        event.preventDefault();
+    renderer.onDeviceLost = () => {
+        if (disposed) return;
         stopAnimation();
         setSceneError('The 3D view lost its graphics connection. Reload to continue exploring.');
     };
-    renderer.domElement.addEventListener('webglcontextlost', onContextLost);
-    cleanup.push(() => renderer.domElement.removeEventListener('webglcontextlost', onContextLost));
     retryAssetsRef.current = () => {
         assets.retryFailures();
         quantumania.retryFailedModels();
@@ -501,8 +491,6 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
             renderer.setSize(window.innerWidth, window.innerHeight);
             scene.traverse(object => {
                 if (object instanceof THREE.PointLight && object.castShadow) {
-                    object.shadow.map?.dispose();
-                    object.shadow.map = null;
                     object.shadow.mapSize.set(preset.shadowSize, preset.shadowSize);
                     object.shadow.needsUpdate = true;
                 }
@@ -661,16 +649,18 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
         const fill = darkSideFillRef.current / renderer.toneMappingExposure;
         renderWorld.fill.intensity = fill;
         earth.setDarkSideFill(fill);
+        renderer.info.autoReset = false;
+        renderer.info.reset();
         const bloom = QUALITY_PRESETS[qualityRef.current].bloom;
-        setDisplayExposure(renderer.toneMappingExposure, bloom);
+        setDisplayExposure(renderer.toneMappingExposure);
         if (sky.prepare(renderer)) blackHole.refreshSky();
         blackHole.captureSky(renderer, renderWorld.interstellar, camera);
-        if (bloom) post.begin(renderer);
+        post.begin(renderer);
         renderWorld.render(renderer, camera, showSolarSystem, showQuantumania);
-        if (bloom) post.end(renderer);
         // The jet is lit for legibility at any exposure, so it is drawn over the finished frame.
         // Nothing comes between it and its chase camera.
-        if (jetEnabled) { renderer.clearDepth(); renderer.render(jet.scene, camera); }
+        if (jetEnabled) post.drawOver(renderer, jet.scene, camera);
+        post.end(renderer, bloom);
 
         // Toggle labels visibility
         if (labelRendererRef.current) {
@@ -781,9 +771,9 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
                 options.onPerformance({
                     quality: qualityRef.current, system: systemManager.getCurrentSystemName(),
                     ...profiler.timings(), ...resourceEstimates(scene),
-                    drawCalls: renderer.info.render.calls, triangles: renderer.info.render.triangles,
+                    graphics: describeGraphics(renderer), drawCalls: renderer.info.render.drawCalls, triangles: renderer.info.render.triangles,
                     geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures,
-                    programs: renderer.info.programs?.length ?? 0,
+                    programs: renderer.info.memory.programs,
                     jsHeapMiB: heap ? Math.round(heap.usedJSHeapSize / 1048576 * 100) / 100 : null,
                     ...assets.metrics,
                     modelParseMs: Math.round(assets.metrics.modelParseMs * 100) / 100,
@@ -825,12 +815,11 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
         renderer.domElement.removeEventListener('pointercancel', handleMouseUp);
         renderer.domElement.removeEventListener('lostpointercapture', handleMouseUp);
         renderer.domElement.removeEventListener('pointermove', handleMouseMove);
-        renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
         window.removeEventListener('blur', resetInput);
         document.removeEventListener('visibilitychange', handleVisibility);
         window.removeEventListener('resize', onWinResize);
         mount.replaceChildren();
-        renderer.dispose();
+        void renderer.dispose();
     };
     return {
         dispose,

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { displayReferred } from '../../core/DisplayReferred';
 import { kmToUnits } from '../../core/PhysicalScale';
 import { Cosmos } from '../../core/SDK';
+import { ScreenPoints } from '../common/ScreenPoints';
 
 interface AsteroidData {
     initialAngle: number;
@@ -19,7 +19,7 @@ export class AsteroidBelt extends THREE.Group {
     private mesh: THREE.InstancedMesh;
     private dummy: THREE.Object3D;
     private asteroids: AsteroidData[];
-    private markers: THREE.Points<THREE.BufferGeometry, THREE.PointsMaterial>;
+    private markers: ScreenPoints;
     private markerPositions: THREE.BufferAttribute;
     private previousTime = NaN;
 
@@ -42,16 +42,9 @@ export class AsteroidBelt extends THREE.Group {
         this.mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(), outer + kmToUnits(sizeKm) * 2.5);
 
         // Screen-sized markers keep physically tiny rocks discoverable in wide views.
-        const markerGeometry = new THREE.BufferGeometry();
-        this.markerPositions = new THREE.BufferAttribute(new Float32Array(count * 3), 3);
+        this.markers = new ScreenPoints(count, { color: 0xb8b0a0, size: 1.8, opacity: 0.75 });
+        this.markerPositions = this.markers.centres;
         this.markerPositions.setUsage(THREE.DynamicDrawUsage);
-        markerGeometry.setAttribute('position', this.markerPositions);
-        markerGeometry.setDrawRange(0, count);
-        markerGeometry.boundingSphere = this.mesh.boundingSphere.clone();
-        this.markers = new THREE.Points(markerGeometry, displayReferred(new THREE.PointsMaterial({
-            color: 0xb8b0a0, size: 1.8, sizeAttenuation: false,
-            transparent: true, opacity: 0.75, depthWrite: false,
-        })));
         this.markers.name = 'belt-markers';
 
         this.dummy = new THREE.Object3D();
@@ -98,7 +91,7 @@ export class AsteroidBelt extends THREE.Group {
 
     setCount(count: number): void {
         this.mesh.count = Math.max(0, Math.min(this.asteroids.length, count));
-        this.markers.geometry.setDrawRange(0, this.mesh.count);
+        this.markers.geometry.instanceCount = this.mesh.count;
         this.previousTime = NaN;
     }
 

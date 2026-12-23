@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { SceneAssets } from '../../core/SceneAssets';
 import { BODY_DATA } from '../../core/BodyData';
-import { addLimbDarkening } from '../../materials/PlanetSurface';
 import { Planet } from '../common/Planet';
 import { PlanetRings, bandProfile } from '../common/PlanetRings';
 
@@ -11,7 +10,7 @@ const RINGS = [41837, 42234, 42570, 44718, 45661, 47176, 47627, 48300].map(radiu
 export class Uranus extends Planet {
     constructor(assets = new SceneAssets()) {
         super('URANUS', assets, '/textures/2k_uranus.jpg', 0.8);
-        addLimbDarkening(this.mesh.material, 0.4);
+        this.mesh.material.limbDarkening = 0.4;
         for (const name of ['Miranda', 'Ariel', 'Umbriel', 'Titania', 'Oberon']) this.addMoon({ name, color: 0xb5b5b0 });
         const innerKm = 41000, outerKm = 52000;
         this.bodyFrame.add(new PlanetRings(this.radius, BODY_DATA.Uranus.polarKm! / BODY_DATA.Uranus.equatorialKm!, {

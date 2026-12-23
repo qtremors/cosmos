@@ -4,13 +4,14 @@ import { Cosmos } from '../../core/SDK';
 import { SceneAssets } from '../../core/SceneAssets';
 import { BODY_DATA } from '../../core/BodyData';
 import { bodyState, bodyOrientation } from '../../core/Ephemeris';
+import { SunlitMaterial } from '../../materials/SunlitMaterial';
 import { Moon, addMoonOrbit, type MoonOptions } from './Moon';
 
 export type PlanetKey = keyof typeof Cosmos.PLANETS;
 export class Planet extends THREE.Group {
     readonly radius: number;
     readonly moons: Moon[] = [];
-    protected mesh: THREE.Mesh<THREE.SphereGeometry, THREE.MeshStandardMaterial>;
+    protected mesh: THREE.Mesh<THREE.SphereGeometry, SunlitMaterial>;
     private label: CSS2DObject;
     protected bodyFrame = new THREE.Group();
 
@@ -21,7 +22,7 @@ export class Planet extends THREE.Group {
         this.radius = config.RADIUS;
         this.userData.orbit = { ...BODY_DATA[this.name], visualAxis: config.DISTANCE };
         this.mesh = new THREE.Mesh(new THREE.SphereGeometry(this.radius, 128, 64),
-            new THREE.MeshStandardMaterial({ map: assets.loadTexture(texture), roughness, metalness: 0 }));
+            new SunlitMaterial({ map: assets.loadTexture(texture), roughness, metalness: 0 }));
         // Airless ground is roughened by its own markings, which catches the light along the terminator.
         if (relief > 0) { this.mesh.material.bumpMap = this.mesh.material.map; this.mesh.material.bumpScale = this.radius * relief; }
         this.mesh.castShadow = this.mesh.receiveShadow = true;

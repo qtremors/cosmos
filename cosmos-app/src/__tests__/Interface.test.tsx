@@ -12,6 +12,7 @@ import { TIME_PRESETS } from '../core/TimeConfig';
 const scene = vi.hoisted(() => ({ settings: null as SceneOptions | null }));
 
 vi.mock('../core/SceneController', () => ({
+    createRenderer: async () => ({ dispose: async () => {} }),
     createSceneController: (_mount: HTMLElement, options: SceneOptions) => {
         scene.settings = options;
         const earth: EntityInfo = { id: 'earth', label: 'Earth', color: '#08f', radius: 1, system: SystemId.SOLAR_SYSTEM, category: EntityCategory.PLANET, mesh: new THREE.Object3D() };

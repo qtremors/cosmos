@@ -1,18 +1,13 @@
 import * as THREE from 'three';
+import { uniform } from 'three/tsl';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { detailUniform } from '../../core/Detail';
 import { displayUniforms } from '../../core/DisplayReferred';
 import { bodyOrientation } from '../../core/Ephemeris';
 import { UNITS_PER_AU } from '../../core/PhysicalScale';
 import { Cosmos } from '../../core/SDK';
-import { noiseFunctions } from '../../materials/Noise';
+import { CustomMaterial } from '../../materials/CustomMaterial';
+import { corona, sunSurface } from '../../shaders/sun';
 
-import surfaceVertexShader from '../../shaders/sun/surface.vert.glsl?raw';
-import surfaceFragmentShader from '../../shaders/sun/surface.frag.glsl?raw';
-import coronaVertexShader from '../../shaders/sun/corona.vert.glsl?raw';
-import coronaFragmentShader from '../../shaders/sun/corona.frag.glsl?raw';
-
-const withNoise = (shader: string) => shader.replace('// NOISE_FUNCTIONS_PLACEHOLDER', noiseFunctions);
 /** Reach of the corona and distant glare, in solar radii. */
 const CORONA_EXTENT = 8;
 /** Smallest apparent radius of the glare: a camera's own response to a very bright source. */
@@ -20,11 +15,14 @@ const GLARE_ANGLE = THREE.MathUtils.degToRad(8);
 /** Brightness once the Sun is too far away to show surface detail. */
 const FAR_RADIANCE = 30;
 
+const surfaceUniforms = () => ({ uTime: uniform(0), uRadiance: uniform(1), uInverseExposure: displayUniforms.uInverseExposure });
+const coronaUniforms = () => ({ uTime: uniform(0), uLimb: uniform(1), uFar: uniform(0), uExtent: uniform(CORONA_EXTENT), uInverseExposure: displayUniforms.uInverseExposure });
+
 export class Sun extends THREE.Group {
     public readonly radius: number;
 
-    private surface: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
-    private corona: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
+    private surface: THREE.Mesh<THREE.SphereGeometry, CustomMaterial<ReturnType<typeof surfaceUniforms>>>;
+    private corona: THREE.Mesh<THREE.PlaneGeometry, CustomMaterial<ReturnType<typeof coronaUniforms>>>;
     private label: CSS2DObject;
     private worldPosition = new THREE.Vector3();
 
@@ -32,20 +30,11 @@ export class Sun extends THREE.Group {
         super();
         this.radius = radius;
 
-        this.surface = new THREE.Mesh(new THREE.SphereGeometry(radius, 128, 64), new THREE.ShaderMaterial({
-            vertexShader: surfaceVertexShader,
-            fragmentShader: withNoise(surfaceFragmentShader),
-            uniforms: { uDetail: detailUniform, uTime: { value: 0 }, uRadiance: { value: 1 }, uInverseExposure: displayUniforms.uInverseExposure },
-        }));
+        const surface = surfaceUniforms(), glow = coronaUniforms();
+        this.surface = new THREE.Mesh(new THREE.SphereGeometry(radius, 128, 64), new CustomMaterial(surface, { fragment: sunSurface(surface) }));
         this.add(this.surface);
 
-        this.corona = new THREE.Mesh(new THREE.PlaneGeometry(CORONA_EXTENT * 2, CORONA_EXTENT * 2), new THREE.ShaderMaterial({
-            vertexShader: coronaVertexShader,
-            fragmentShader: withNoise(coronaFragmentShader),
-            uniforms: {
-                uTime: { value: 0 }, uLimb: { value: 1 }, uFar: { value: 0 }, uExtent: { value: CORONA_EXTENT },
-                uInverseExposure: displayUniforms.uInverseExposure,
-            },
+        this.corona = new THREE.Mesh(new THREE.PlaneGeometry(CORONA_EXTENT * 2, CORONA_EXTENT * 2), new CustomMaterial(glow, { fragment: corona(glow) }, {
             transparent: true,
             blending: THREE.AdditiveBlending,
             depthWrite: false,

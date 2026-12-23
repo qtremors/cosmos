@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { MeshBasicNodeMaterial } from 'three/webgpu';
 import { displayReferred } from '../../core/DisplayReferred';
 import { dampingFactor } from '../../core/Simulation';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
@@ -56,7 +57,7 @@ export class Explorer extends THREE.Group {
         this.ship.add(wings);
 
         const engineGeo = new THREE.ConeGeometry(0.3, 0.8, 8);
-        const engineMat = displayReferred(new THREE.MeshBasicMaterial({
+        const engineMat = displayReferred(new MeshBasicNodeMaterial({
             color: 0x00aaff,
             transparent: true,
             opacity: 0.7

@@ -1,11 +1,13 @@
 import * as THREE from 'three';
+import { texture3D, uniform } from 'three/tsl';
+import { CubeRenderTarget, type Renderer } from 'three/webgpu';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { displayUniforms } from '../core/DisplayReferred';
 import { GALACTIC_CENTRE } from './Sky';
 import { kmToUnits } from '../core/PhysicalScale';
-
-import vertexShader from '../shaders/blackhole/blackhole.vert.glsl?raw';
-import fragmentShader from '../shaders/blackhole/blackhole.frag.glsl?raw';
+import { CustomMaterial } from '../materials/CustomMaterial';
+import { drawnCube } from '../materials/DrawnCube';
+import { blackHole } from '../shaders/blackHole';
 
 const CONFIG = {
     DISTANCE: 8000,
@@ -58,6 +60,17 @@ function createGasNoise(): THREE.Data3DTexture {
     return texture;
 }
 
+const createUniforms = () => ({
+    uSky: drawnCube(),
+    uNoise: texture3D(createGasNoise()),
+    uToWorld: uniform(new THREE.Matrix3()),
+    uCamera: uniform(new THREE.Vector3(0, 0, CONFIG.ARRIVAL)),
+    uTime: uniform(0),
+    uBubble: uniform(CONFIG.BUBBLE),
+    uSteps: uniform(96, 'int'),
+    uInverseExposure: displayUniforms.uInverseExposure,
+});
+
 /**
  * A volume in the scene rather than a picture of one: every pixel integrates the path of light
  * from the actual camera, so the disk, shadow and lensing hold up from any side and up close.
@@ -70,7 +83,7 @@ export class BlackHole extends THREE.Group {
     /** Framing size for navigation, which arrives at a fixed multiple of it. */
     public readonly viewRadius: number = CONFIG.HORIZON_RADIUS * CONFIG.ARRIVAL / 3;
 
-    private bubble: THREE.Mesh<THREE.IcosahedronGeometry, THREE.ShaderMaterial>;
+    private bubble: THREE.Mesh<THREE.IcosahedronGeometry, CustomMaterial<ReturnType<typeof createUniforms>>>;
     private label: CSS2DObject;
     private skyCamera: THREE.CubeCamera | null = null;
     private skySize = 1024;
@@ -87,19 +100,8 @@ export class BlackHole extends THREE.Group {
             Math.sin(angle) * CONFIG.DISTANCE
         );
 
-        const material = new THREE.ShaderMaterial({
-            vertexShader,
-            fragmentShader,
-            uniforms: {
-                uSky: { value: null },
-                uNoise: { value: createGasNoise() },
-                uToWorld: { value: new THREE.Matrix3() },
-                uCamera: { value: new THREE.Vector3(0, 0, CONFIG.ARRIVAL) },
-                uTime: { value: 0 },
-                uBubble: { value: CONFIG.BUBBLE },
-                uSteps: { value: 96 },
-                uInverseExposure: displayUniforms.uInverseExposure,
-            },
+        const uniforms = createUniforms();
+        const material = new CustomMaterial(uniforms, { fragment: blackHole(uniforms) }, {
             // Inner faces keep the volume on screen when the camera is inside it.
             side: THREE.BackSide,
             // Opaque, but drawn after the stars that it replaces with their lensed images.
@@ -112,10 +114,9 @@ export class BlackHole extends THREE.Group {
         this.bubble.renderOrder = 9991;
         // Read at drawing time: a position from before the camera moved tears the edge of the lens.
         this.bubble.onBeforeRender = (_renderer, _scene, camera) => {
-            const { uToWorld, uCamera } = material.uniforms;
+            const { uToWorld, uCamera } = uniforms;
             uToWorld.value.setFromMatrix4(this.bubble.matrixWorld).multiplyScalar(1 / CONFIG.HORIZON_RADIUS);
             uCamera.value.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(this.toLocal.copy(this.bubble.matrixWorld).invert());
-            material.uniformsNeedUpdate = true;
         };
         this.add(this.bubble);
 
@@ -142,12 +143,12 @@ export class BlackHole extends THREE.Group {
     refreshSky(): void { this.skyStale = true; }
 
     /** Photograph the surrounding sky once so that bent rays can look it up in any direction. */
-    captureSky(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera): void {
+    captureSky(renderer: Renderer, scene: THREE.Scene, camera: THREE.Camera): void {
         if (!this.skyStale || !this.visible || camera.position.distanceTo(this.position) > CONFIG.SKY_RANGE) return;
         this.skyStale = false;
         if (this.skyCamera?.renderTarget.width !== this.skySize) {
             this.skyCamera?.renderTarget.dispose();
-            this.skyCamera = new THREE.CubeCamera(1, 300_000, new THREE.WebGLCubeRenderTarget(this.skySize, { type: THREE.HalfFloatType }));
+            this.skyCamera = new THREE.CubeCamera(1, 300_000, new CubeRenderTarget(this.skySize, { type: THREE.HalfFloatType }));
             this.skyCamera.layers.enableAll();
             this.bubble.material.uniforms.uSky.value = this.skyCamera.renderTarget.texture;
         }

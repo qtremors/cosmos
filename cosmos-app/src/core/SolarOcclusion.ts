@@ -1,4 +1,8 @@
 import * as THREE from 'three';
+import { Fn, If, abs, acos, asin, atan, cross, dot, float, length, max, min, modelWorldMatrix, positionGeometry, select, sqrt, uniform, varying, vec4 } from 'three/tsl';
+import type { UniformNode } from 'three/webgpu';
+import { Eclipses } from '../materials/Eclipses';
+import type { Float } from '../shaders/functions';
 import { kmToUnits } from './PhysicalScale';
 
 /** Fraction of a luminous disc visible behind one circular occluder. */
@@ -12,74 +16,53 @@ export function visibleDiscFraction(sun: number, occluder: number, separation: n
     return Math.max(0, 1 - overlap / (Math.PI * a * a));
 }
 
-const fragment = `
-varying vec3 vSolarLocal;
-uniform vec3 uSolarRelative;
-uniform vec4 uOccluders[8];
-uniform float uSolarRadius;
-float discVisibility(float a, float b, float d) {
-    if (d >= a + b) return 1.0;
-    if (d <= abs(a-b)) return b >= a ? 0.0 : 1.0 - b*b/(a*a);
-    float aa=a*a, bb=b*b, dd=d*d;
-    float overlap=aa*acos(clamp((dd+aa-bb)/(2.0*d*a),-1.0,1.0))
-      +bb*acos(clamp((dd+bb-aa)/(2.0*d*b),-1.0,1.0))
-      -0.5*sqrt(max(0.0,(-d+a+b)*(d+a-b)*(d-a+b)*(d+a+b)));
-    return clamp(1.0-overlap/(3.141592653589793*aa),0.0,1.0);
-}
-float solarVisibility() {
-    vec3 sun=uSolarRelative-vSolarLocal;
-    float sunDistance=length(sun);
-    vec3 direction=sun/sunDistance;
-    float sunAngle=asin(clamp(uSolarRadius/sunDistance,0.0,1.0));
-    float visible=1.0;
-    for(int index=0;index<8;index++) {
-        if(uOccluders[index].w <= 0.0) continue;
-        vec3 occluder=uOccluders[index].xyz-vSolarLocal;
-        float distance=length(occluder);
-        if(distance >= sunDistance || dot(occluder,direction) <= 0.0) continue;
-        vec3 axis=occluder/distance;
-        float separation=atan(length(cross(axis,direction)),dot(axis,direction));
-        float angle=asin(clamp(uOccluders[index].w/distance,0.0,1.0));
-        visible=min(visible,discVisibility(sunAngle,angle,separation));
+const discVisibility = Fn(([a, b, d]: [Float, Float, Float]) => {
+    const visible = float(1).toVar();
+    If(d.lessThanEqual(abs(a.sub(b))), () => {
+        visible.assign(select(b.greaterThanEqual(a), 0, b.mul(b).div(a.mul(a)).oneMinus()));
+    }).ElseIf(d.lessThan(a.add(b)), () => {
+        const aa = a.mul(a).toVar(), bb = b.mul(b).toVar(), dd = d.mul(d).toVar();
+        const kite = d.negate().add(a).add(b).mul(d.add(a).sub(b)).mul(d.sub(a).add(b)).mul(d.add(a).add(b));
+        const overlap = aa.mul(acos(dd.add(aa).sub(bb).div(d.mul(a).mul(2)).clamp(-1, 1)))
+            .add(bb.mul(acos(dd.add(bb).sub(aa).div(d.mul(b).mul(2)).clamp(-1, 1))))
+            .sub(sqrt(max(kite, 0)).mul(0.5));
+        visible.assign(overlap.div(aa.mul(Math.PI)).oneMinus().clamp(0, 1));
+    });
+    return visible;
+}).setLayout({ name: 'discVisibility', type: 'float', inputs: [{ name: 'a', type: 'float' }, { name: 'b', type: 'float' }, { name: 'd', type: 'float' }] });
+
+/** Fraction of the Sun seen from each point of a mesh. Positions are relative to the mesh's centre. */
+const sunVisible = (toSun: UniformNode<'vec3'>, occluders: UniformNode<'vec4'>[]): Float => Fn(() => {
+    const here = varying(modelWorldMatrix.mul(vec4(positionGeometry, 0)).xyz).toVar();
+    const sun = toSun.sub(here).toVar(), sunDistance = length(sun).toVar(), direction = sun.div(sunDistance).toVar();
+    const sunAngle = asin(float(kmToUnits(695700)).div(sunDistance).clamp(0, 1)).toVar(), visible = float(1).toVar();
+    for (const occluder of occluders) {
+        const toward = occluder.xyz.sub(here).toVar(), distance = length(toward).toVar();
+        If(distance.lessThan(sunDistance).and(dot(toward, direction).greaterThan(0)), () => {
+            const axis = toward.div(distance).toVar();
+            const separation = atan(length(cross(axis, direction)), dot(axis, direction));
+            visible.assign(min(visible, discVisibility(sunAngle, asin(occluder.w.div(distance).clamp(0, 1)), separation)));
+        });
     }
     return visible;
-}`;
+})();
 
 export interface Occluder { mesh: THREE.Object3D; radius: number }
 /** Analytic penumbra/umbra keeps eclipse resolution independent of vast world distances. */
 export function installSolarOcclusion(mesh: THREE.Mesh, occluders: Occluder[]): void {
-    const material = mesh.material;
-    if (!(material instanceof THREE.MeshStandardMaterial || material instanceof THREE.ShaderMaterial)) return;
-    // Custom shaders opt in by calling solarVisibility(); others handle their own shadows.
-    if (material instanceof THREE.ShaderMaterial && !material.fragmentShader.includes('solarVisibility')) return;
-    const uniforms = {
-        uSolarRelative: { value: new THREE.Vector3() },
-        uSolarRadius: { value: kmToUnits(695700) },
-        uOccluders: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) },
-    };
-    const vertex = (source: string) => source.replace('#include <common>', '#include <common>\nvarying vec3 vSolarLocal;').replace('#include <project_vertex>', '#include <project_vertex>\nvSolarLocal = mat3(modelMatrix) * transformed;');
-    if (material instanceof THREE.ShaderMaterial) {
-        Object.assign(material.uniforms, uniforms);
-        material.fragmentShader = material.fragmentShader.replace('float solarVisibility() { return 1.0; }', fragment);
-    } else {
-        const before = material.onBeforeCompile.bind(material), key = material.customProgramCacheKey.bind(material);
-        material.onBeforeCompile = (shader, renderer) => {
-            before(shader, renderer);
-            Object.assign(shader.uniforms, uniforms);
-            shader.vertexShader = vertex(shader.vertexShader);
-            shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\n' + fragment).replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nfloat visibility = solarVisibility();\nreflectedLight.directDiffuse *= visibility;\nreflectedLight.directSpecular *= visibility;');
-        };
-        material.customProgramCacheKey = () => `${key()}|solar-occlusion`;
-    }
+    const { material } = mesh;
+    // Other materials either ignore sunlight or handle their own shadows.
+    if (!occluders.length || !('eclipses' in material) || !(material.eclipses instanceof Eclipses)) return;
+    const toSun = uniform(new THREE.Vector3()), spheres = occluders.map(({ radius }) => uniform(new THREE.Vector4(0, 0, 0, radius)));
+    material.eclipses.visible = sunVisible(toSun, spheres);
     const origin = new THREE.Vector3(), centre = new THREE.Vector3();
     const prepare = mesh.onBeforeRender.bind(mesh);
     mesh.onBeforeRender = (...frame) => {
         prepare(...frame);
-        mesh.getWorldPosition(origin); uniforms.uSolarRelative.value.copy(origin).negate();
-        for (let index = 0; index < 8; index++) {
-            const item = occluders[index], uniform = uniforms.uOccluders.value[index];
-            if (!item) { uniform.set(0, 0, 0, 0); continue; }
-            item.mesh.getWorldPosition(centre).sub(origin); uniform.set(centre.x, centre.y, centre.z, item.radius);
-        }
+        mesh.getWorldPosition(origin); toSun.value.copy(origin).negate();
+        occluders.forEach((occluder, index) => {
+            occluder.mesh.getWorldPosition(centre).sub(origin);
+            spheres[index].value.set(centre.x, centre.y, centre.z, occluder.radius);
+        });
     };
 }

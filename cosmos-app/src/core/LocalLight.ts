@@ -1,13 +1,15 @@
 import * as THREE from 'three';
+import { uniform } from 'three/tsl';
+import type { UniformNode } from 'three/webgpu';
 import { Cosmos } from './SDK';
 
 const inverse = new THREE.Matrix4();
 const centre = new THREE.Vector3();
 
-export interface LocalLightUniforms { uCamera: { value: THREE.Vector3 }; uSun: { value: THREE.Vector3 }; uSunlight: { value: number } }
+export interface LocalLightUniforms { uCamera: UniformNode<'vec3'>; uSun: UniformNode<'vec3'>; uSunlight: UniformNode<'float'> }
 
 export const localLightUniforms = (): LocalLightUniforms => ({
-    uCamera: { value: new THREE.Vector3() }, uSun: { value: new THREE.Vector3(0, 0, 1) }, uSunlight: { value: Cosmos.LIGHTING.SUN_INTENSITY },
+    uCamera: uniform(new THREE.Vector3()), uSun: uniform(new THREE.Vector3(0, 0, 1)), uSunlight: uniform(Cosmos.LIGHTING.SUN_INTENSITY),
 });
 
 /**

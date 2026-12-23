@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { Renderer } from 'three/webgpu';
 
 /** Each system has its own render list and light collection. Depth is shared between passes. */
 export class SystemRenderer {
@@ -18,12 +19,11 @@ export class SystemRenderer {
         root.add(this.interstellar, this.cosmic, this.solar, this.quantum);
     }
 
-    render(renderer: THREE.WebGLRenderer, camera: THREE.Camera, showSolar: boolean, showQuantum: boolean): void {
-        renderer.autoClear = false;
-        renderer.info.autoReset = false;
-        renderer.info.reset();
-        renderer.clear();
+    render(renderer: Renderer, camera: THREE.Camera, showSolar: boolean, showQuantum: boolean): void {
+        // The first pass clears the picture; the rest are drawn into it.
+        renderer.autoClear = true;
         renderer.render(this.interstellar, camera);
+        renderer.autoClear = false;
         if (this.cosmic.children.some(child => child.visible)) renderer.render(this.cosmic, camera);
         if (showSolar) renderer.render(this.solar, camera);
         // The quantum beacon is rendered even when its model groups are hidden.

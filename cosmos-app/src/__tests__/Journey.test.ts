@@ -102,7 +102,7 @@ it('pulls out to the overview and takes a bearable time over any distance', () =
 });
 
 it('softens an orbit seen from within its own plane', () => {
-    const path = new OrbitPath('Earth'), opacity = () => (path.material as THREE.LineBasicMaterial).opacity;
+    const path = new OrbitPath('Earth'), opacity = () => (path.material as THREE.Material).opacity;
     path.update(Date.parse('2026-12-22') / 1000, new THREE.Vector3(0, 500, 800));
     const above = opacity();
     path.update(Date.parse('2026-12-22') / 1000, new THREE.Vector3(-120, 0.01, 160));

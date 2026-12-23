@@ -2,11 +2,17 @@
 
 > **Project:** Cosmos
 >
-> **Version:** 0.1.2
+> **Version:** 0.1.3
 >
-> **Last Updated:** 2026-12-22
+> **Last Updated:** 2026-12-23
 
 ---
+
+## [0.1.3] - 2026-12-23
+
+- Draw with WebGPU where the browser has it, and with WebGL 2 elsewhere, from one set of shaders. Add `?renderer=webgl` to the address to choose the latter.
+- Show the graphics interface in use in the performance panel.
+- Resculpt Alien X as one smooth, athletic figure with three horns, green eyes, five-fingered white hands and the Omnitrix on the chest, and keep the black hole behind it.
 
 ## [0.1.2] - 2026-12-22
 
@@ -25,6 +31,7 @@
 - Draw ring gaps and ringlets as clean lines from any angle.
 - Hide labels behind worlds, let more of the view through the panels, and start with telemetry collapsed on phones.
 - Size the black hole as Sagittarius A* and arrive at a low angle that keeps the whole disk in view.
+- Update Three.js to 0.188.
 
 ## [0.1.1] - 2026-10-20
 

@@ -10,7 +10,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/React-19.2-61dafb?logo=react" alt="React">
-  <img src="https://img.shields.io/badge/Three.js-0.182-black?logo=three.js" alt="Three.js">
+  <img src="https://img.shields.io/badge/Three.js-0.188-black?logo=three.js" alt="Three.js">
   <img src="https://img.shields.io/badge/TypeScript-5.9-blue?logo=typescript" alt="TypeScript">
   <img src="https://img.shields.io/badge/Vite-7-646cff?logo=vite" alt="Vite">
   <img src="https://img.shields.io/badge/License-TSL-red" alt="License">
@@ -21,7 +21,7 @@
 
 ## Explore Cosmos
 
-Open [cosmox.vercel.app](https://cosmox.vercel.app/) in a browser with WebGL support.
+Open [cosmox.vercel.app](https://cosmox.vercel.app/) in a current browser. It uses WebGPU where available and WebGL 2 elsewhere.
 
 Use the radar to search for objects and travel directly to them. Open Settings to change the simulation date, time speed, graphics quality, and viewing aids. Start with Low quality on slower devices.
 

@@ -1,10 +1,11 @@
 import * as THREE from 'three';
-import { displayReferred } from '../../core/DisplayReferred';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { Cosmos } from '../../core/SDK';
 import { BODY_DATA } from '../../core/BodyData';
 import { bodyState, bodyOrientation, orbitPoints } from '../../core/Ephemeris';
 import { addCrateredGround, groundSeed } from '../../materials/PlanetSurface';
+import { SunlitMaterial } from '../../materials/SunlitMaterial';
+import { OrbitLine } from './OrbitLine';
 import { kmToUnits } from '../../core/PhysicalScale';
 
 export interface MoonOptions {
@@ -15,18 +16,18 @@ export interface MoonOptions {
     clouded?: boolean;
 }
 /** Satellites keep physical lengths and a frame independent of their parent's spin. */
-export class Moon extends THREE.Mesh<THREE.SphereGeometry, THREE.MeshStandardMaterial> {
+export class Moon extends THREE.Mesh<THREE.SphereGeometry, SunlitMaterial> {
     readonly radius: number;
     readonly distance: number;
     private label: CSS2DObject;
     private worldPosition = new THREE.Vector3();
-    private guide: THREE.LineLoop | null = null;
+    private guide: OrbitLine | null = null;
     private guideMonth = NaN;
 
     constructor(readonly options: MoonOptions) {
         const data = BODY_DATA[options.name];
         const radius = kmToUnits(data.radiusKm);
-        super(new THREE.SphereGeometry(radius, 64, 40), new THREE.MeshStandardMaterial({
+        super(new THREE.SphereGeometry(radius, 64, 40), new SunlitMaterial({
             color: options.color ?? 0xffffff, map: options.map ?? null, roughness: 0.95, metalness: 0,
         }));
         this.name = options.name;
@@ -44,7 +45,7 @@ export class Moon extends THREE.Mesh<THREE.SphereGeometry, THREE.MeshStandardMat
         this.add(this.label);
     }
 
-    setGuide(guide: THREE.LineLoop): void { this.guide = guide; }
+    setGuide(guide: OrbitLine): void { this.guide = guide; }
 
     update(time: number, camera: THREE.Camera): void {
         const state = bodyState(this.name, time);
@@ -63,8 +64,7 @@ export class Moon extends THREE.Mesh<THREE.SphereGeometry, THREE.MeshStandardMat
             const aKm = this.distance / kmToUnits(1);
             const rKm = state.position.length() / kmToUnits(1);
             const mu = state.velocity.lengthSq() / (2 / rKm - 1 / aKm);
-            const geometry = new THREE.BufferGeometry().setFromPoints(orbitPoints(state, mu, 96));
-            this.guide.geometry.dispose(); this.guide.geometry = geometry;
+            this.guide.trace(orbitPoints(state, mu, 96));
         }
         this.getWorldPosition(this.worldPosition);
         const distance = camera.position.distanceTo(this.worldPosition);
@@ -73,7 +73,6 @@ export class Moon extends THREE.Mesh<THREE.SphereGeometry, THREE.MeshStandardMat
 }
 
 export function addMoonOrbit(parent: THREE.Object3D, moon: Moon): void {
-    const guide = new THREE.LineLoop(new THREE.BufferGeometry(), displayReferred(new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.12, depthWrite: false })));
-    guide.userData.orbitGuide = true;
+    const guide = new OrbitLine(0.12);
     moon.setGuide(guide); parent.add(moon, guide);
 }

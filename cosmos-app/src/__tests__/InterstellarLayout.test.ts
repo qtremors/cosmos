@@ -4,6 +4,8 @@ import { placeInterstellarPair, INTERSTELLAR_PAIR_DISTANCE } from '../core/Inter
 import { SystemManager } from '../core/SystemManager';
 import { VISIBILITY } from '../core/Simulation';
 import { disposeObject3D } from '../core/SceneLifecycle';
+import type { CustomMaterial } from '../materials/CustomMaterial';
+import type { BlackHoleUniforms } from '../shaders/blackHole';
 import { BlackHole } from '../objects/BlackHole';
 
 it('moves the pair beyond the Solar region without changing their spacing, sizes, or black-hole rendering state', () => {
@@ -14,7 +16,7 @@ it('moves the pair beyond the Solar region without changing their spacing, sizes
     const separation = blackHole.position.clone().sub(alienX.position);
     const camera = new THREE.PerspectiveCamera(45, 1, 0.001, 300000);
     camera.position.copy(alienX.position).addScaledVector(separation.clone().normalize(), -30);
-    const bubble = blackHole.children.find(child => child instanceof THREE.Mesh) as THREE.Mesh<THREE.IcosahedronGeometry, THREE.ShaderMaterial>;
+    const bubble = blackHole.children.find(child => child instanceof THREE.Mesh) as THREE.Mesh<THREE.IcosahedronGeometry, CustomMaterial<Pick<BlackHoleUniforms, 'uBubble' | 'uCamera'>>>;
     const draw = () => {
         blackHole.update(0, camera, 4);
         blackHole.updateMatrixWorld(true); camera.updateMatrixWorld(true);

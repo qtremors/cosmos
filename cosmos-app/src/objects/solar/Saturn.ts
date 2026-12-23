@@ -1,8 +1,9 @@
 import * as THREE from 'three';
+import { texture, uniform } from 'three/tsl';
 import { SceneAssets } from '../../core/SceneAssets';
 import { BODY_DATA } from '../../core/BodyData';
 import { kmToUnits } from '../../core/PhysicalScale';
-import { addLimbDarkening, addRingShadow, type RingShadowUniforms } from '../../materials/PlanetSurface';
+import { addRingShadow, type RingShadowUniforms } from '../../materials/PlanetSurface';
 import type { Moon } from '../common/Moon';
 import { AIR, Atmosphere } from '../common/Atmosphere';
 import { Planet } from '../common/Planet';
@@ -25,12 +26,12 @@ export class Saturn extends Planet {
         }));
 
         const shadow: RingShadowUniforms = {
-            uRingSun: { value: new THREE.Vector3(0, 1, 0) },
-            uRingExtent: { value: new THREE.Vector2(kmToUnits(RING_INNER_KM), kmToUnits(RING_OUTER_KM)) },
-            uRingProfile: { value: profile },
+            uRingSun: uniform(new THREE.Vector3(0, 1, 0)),
+            uRingExtent: uniform(new THREE.Vector2(kmToUnits(RING_INNER_KM), kmToUnits(RING_OUTER_KM))),
+            uRingProfile: texture(profile),
         };
         addRingShadow(this.mesh.material, shadow);
-        addLimbDarkening(this.mesh.material, 0.35);
+        this.mesh.material.limbDarkening = 0.35;
         const inverse = new THREE.Matrix4();
         this.mesh.onBeforeRender = () => { shadow.uRingSun.value.set(0, 0, 0).applyMatrix4(inverse.copy(this.mesh.matrixWorld).invert()).normalize(); };
 

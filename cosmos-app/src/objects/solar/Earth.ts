@@ -1,24 +1,23 @@
 import * as THREE from 'three';
+import { texture, uniform } from 'three/tsl';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { BODY_DATA } from '../../core/BodyData';
-import { detailUniform } from '../../core/Detail';
 import { bodyState, bodyOrientation } from '../../core/Ephemeris';
 import { localLightUniforms, updateLocalLight } from '../../core/LocalLight';
 import { kmToUnits } from '../../core/PhysicalScale';
 import { SceneAssets } from '../../core/SceneAssets';
 import { Cosmos } from '../../core/SDK';
-import { noiseFunctions } from '../../materials/Noise';
-import { AIR, Atmosphere, scattering } from '../common/Atmosphere';
+import { CustomMaterial } from '../../materials/CustomMaterial';
+import { Eclipses } from '../../materials/Eclipses';
+import { earthSurface, type EarthUniforms } from '../../shaders/earth';
+import { AIR, Atmosphere } from '../common/Atmosphere';
 import { Moon, addMoonOrbit } from '../common/Moon';
-
-import vertexShader from '../../shaders/earth/earth.vert.glsl?raw';
-import fragmentShader from '../../shaders/earth/earth.frag.glsl?raw';
 
 export class Earth extends THREE.Group {
     public readonly radius: number;
     public readonly moon: Moon;
 
-    private mesh: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
+    private mesh: THREE.Mesh<THREE.SphereGeometry, CustomMaterial<EarthUniforms>>;
     private label: CSS2DObject;
 
     constructor(assets = new SceneAssets()) {
@@ -27,22 +26,16 @@ export class Earth extends THREE.Group {
         const data = Cosmos.PLANETS.EARTH;
         this.radius = data.RADIUS;
 
-        const light = localLightUniforms();
-        this.mesh = new THREE.Mesh(new THREE.SphereGeometry(this.radius, 128, 64), new THREE.ShaderMaterial({
-            uniforms: {
-                ...light,
-                uDetail: detailUniform,
-                uFill: { value: 0 },
-                uScaleHeight: { value: kmToUnits(AIR.EARTH.scaleHeightKm) / this.radius },
-                uGas: { value: new THREE.Vector3(...AIR.EARTH.gas) },
-                uDayTexture: { value: assets.loadTexture('/textures/earth_day.jpg') },
-                uNightTexture: { value: assets.loadTexture('/textures/earth_night.jpg') },
-                uSurfaceTexture: { value: assets.loadTexture('/textures/earth_surface.jpg', THREE.NoColorSpace) },
-                uCloudTexture: { value: assets.loadTexture('/textures/2k_earth_clouds.jpg', THREE.NoColorSpace) },
-            },
-            vertexShader,
-            fragmentShader: fragmentShader.replace('// NOISE_FUNCTIONS_PLACEHOLDER', noiseFunctions).replace('// SCATTERING_PLACEHOLDER', scattering),
-        }));
+        const light = localLightUniforms(), eclipses = new Eclipses();
+        const uniforms = {
+            ...light, uFill: uniform(0), uScaleHeight: uniform(kmToUnits(AIR.EARTH.scaleHeightKm) / this.radius), uGas: uniform(new THREE.Vector3(...AIR.EARTH.gas)),
+            uDayTexture: texture(assets.loadTexture('/textures/earth_day.jpg')),
+            uNightTexture: texture(assets.loadTexture('/textures/earth_night.jpg')),
+            uSurfaceTexture: texture(assets.loadTexture('/textures/earth_surface.jpg', THREE.NoColorSpace)),
+            uCloudTexture: texture(assets.loadTexture('/textures/2k_earth_clouds.jpg', THREE.NoColorSpace)),
+        };
+        this.mesh = new THREE.Mesh(new THREE.SphereGeometry(this.radius, 128, 64), new CustomMaterial(uniforms, { fragment: earthSurface(uniforms, eclipses.node) }));
+        this.mesh.material.eclipses = eclipses;
         this.mesh.onBeforeRender = (_renderer, _scene, camera) => updateLocalLight(light, this.mesh, camera, this.radius);
         this.mesh.scale.y = BODY_DATA.Earth.polarKm! / BODY_DATA.Earth.equatorialKm!;
         this.mesh.add(new Atmosphere(this.radius, AIR.EARTH));

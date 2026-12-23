@@ -87,8 +87,10 @@ export default function App() {
 
     useEffect(() => {
         let cancelled = false;
-        import('./core/SceneController').then(({ createSceneController }) => {
-            if (cancelled || !mountRef.current) return;
+        import('./core/SceneController').then(async ({ createRenderer, createSceneController }) => {
+            const renderer = await createRenderer().catch(() => null);
+            if (cancelled || !mountRef.current) { void renderer?.dispose(); return; }
+            if (!renderer) { setSceneError('Your browser could not start the 3D view. Try enabling hardware acceleration or using another browser.'); return; }
             controllerRef.current = createSceneController(mountRef.current, {
                 ...settingsRef.current,
                 radarButton: radarButtonRef.current,
@@ -100,7 +102,7 @@ export default function App() {
                 onPerformance: setPerformanceSnapshot, onDate: setSimulationDate,
                 onJetEnabled: setJetEnabled, onJetStatus: setJetStatus,
                 onJetFlight: setJetFlight,
-            });
+            }, renderer);
             setStarting(false);
         }).catch(() => { if (!cancelled) setSceneError('The exploration view could not start. Reload to try again.'); });
         return () => {

@@ -1,9 +1,10 @@
 import * as THREE from 'three';
-import { displayReferred } from '../../core/DisplayReferred';
+import { texture as textureNode } from 'three/tsl';
 import { UNITS_PER_AU } from '../../core/PhysicalScale';
+import { ScreenPoints } from '../common/ScreenPoints';
 
 /** A steady, unresolved Sun with a small visible glare at distant viewing scales. */
-export class SunBeacon extends THREE.Points<THREE.BufferGeometry, THREE.PointsMaterial> {
+export class SunBeacon extends ScreenPoints {
     constructor() {
         const size = 32;
         const pixels = new Uint8Array(size * size * 4);
@@ -16,13 +17,7 @@ export class SunBeacon extends THREE.Points<THREE.BufferGeometry, THREE.PointsMa
         }
         const texture = new THREE.DataTexture(pixels, size, size);
         texture.needsUpdate = true;
-        const geometry = new THREE.BufferGeometry();
-        geometry.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0], 3));
-        super(geometry, displayReferred(new THREE.PointsMaterial({
-            map: texture, color: 0xfff3d5, size: 24, sizeAttenuation: false,
-            transparent: true, opacity: 1, blending: THREE.AdditiveBlending,
-            depthWrite: false, depthTest: true,
-        })));
+        super(1, { color: 0xfff3d5, size: 24, picture: textureNode(texture), blending: THREE.AdditiveBlending });
         this.name = 'DistantSun';
         this.visible = false;
     }

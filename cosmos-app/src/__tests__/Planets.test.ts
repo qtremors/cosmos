@@ -5,7 +5,8 @@ import { localLightUniforms, updateLocalLight } from '../core/LocalLight';
 import { UNITS_PER_AU, kmToUnits } from '../core/PhysicalScale';
 import { SceneAssets } from '../core/SceneAssets';
 import { installSolarOcclusion } from '../core/SolarOcclusion';
-import { addCrateredGround, addLimbDarkening, groundSeed } from '../materials/PlanetSurface';
+import { addCrateredGround, groundSeed } from '../materials/PlanetSurface';
+import { SunlitMaterial } from '../materials/SunlitMaterial';
 import { AIR, Atmosphere } from '../objects/common/Atmosphere';
 import { PlanetRings, bandProfile } from '../objects/common/PlanetRings';
 import { Saturn } from '../objects/solar/Saturn';
@@ -37,32 +38,32 @@ describe('planet lighting', () => {
         expect(at(3)).toBe(THREE.FrontSide);
     });
 
-    it('adds eclipses without discarding a material’s own shader edits or render hook', () => {
-        const material = new THREE.MeshStandardMaterial();
-        addLimbDarkening(material, 0.3);
+    it('adds eclipses without discarding a material’s own surface or render hook', () => {
+        const material = new SunlitMaterial();
+        material.limbDarkening = 0.3;
         addCrateredGround(material, 2, groundSeed('Io'));
+        const { colorNode, normalNode } = material;
         const mesh = new THREE.Mesh(new THREE.SphereGeometry(1), material), hook = vi.fn();
         mesh.onBeforeRender = hook;
-        installSolarOcclusion(mesh, []);
-        const shader = { ...THREE.ShaderLib.standard, uniforms: {} as Record<string, unknown> };
-        material.onBeforeCompile(shader as never, null!);
-        expect(shader.fragmentShader).toContain('solarVisibility()');
-        expect(shader.fragmentShader).toContain('uLimb);');
-        expect(shader.fragmentShader).toContain('craters(ground');
-        expect(Object.keys(shader.uniforms)).toEqual(expect.arrayContaining(['uLimb', 'uGroundRadius', 'uSolarRelative']));
-        for (const key of ['limb', 'craters', 'solar-occlusion']) expect(material.customProgramCacheKey()).toContain(key);
+        const moon = new THREE.Object3D(); moon.position.set(5, 0, 0);
+        installSolarOcclusion(mesh, [{ mesh: moon, radius: 1 }]);
+        expect(material.eclipses.visible).not.toBeNull();
+        expect([material.colorNode, material.normalNode, material.limbDarkening]).toEqual([colorNode, normalNode, 0.3]);
+        expect(colorNode).not.toBeNull();
         render(mesh, new THREE.PerspectiveCamera());
         expect(hook).toHaveBeenCalledTimes(1);
     });
 
-    it('eclipses atmospheres but leaves rings to their own shadow', () => {
+    it('eclipses atmospheres but leaves rings, and worlds with nothing to block the Sun, alone', () => {
+        const parent = [{ mesh: new THREE.Object3D(), radius: 1 }];
         const air = new Atmosphere(1, AIR.EARTH);
         installSolarOcclusion(air, []);
-        expect(air.material.fragmentShader).toContain('uOccluders[8]');
-        expect(air.material.fragmentShader).not.toContain('float solarVisibility() { return 1.0; }');
+        expect(air.material.eclipses!.visible).toBeNull();
+        installSolarOcclusion(air, parent);
+        expect(air.material.eclipses!.visible).not.toBeNull();
         const rings = new PlanetRings(1, 0.9, { innerKm: 1, outerKm: 2, profile: new THREE.Texture() });
         const before = rings.onBeforeRender;
-        installSolarOcclusion(rings, []);
+        installSolarOcclusion(rings, parent);
         expect(rings.onBeforeRender).toBe(before);
     });
 });

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { MeshBasicNodeMaterial } from 'three/webgpu';
 import { displayReferred } from '../../core/DisplayReferred';
 import { SystemId } from '../../core/SystemManager';
 
@@ -7,7 +8,7 @@ export class Heliosphere extends THREE.Mesh {
     public readonly systemId: SystemId;
     private center: THREE.Vector3;
     private radius: number;
-    private materialRef: THREE.MeshBasicMaterial;
+    private materialRef: MeshBasicNodeMaterial;
 
     constructor(
         radius: number = 2500,
@@ -17,7 +18,7 @@ export class Heliosphere extends THREE.Mesh {
     ) {
         const geometry = new THREE.SphereGeometry(radius, 24, 16);
 
-        const material = displayReferred(new THREE.MeshBasicMaterial({
+        const material = displayReferred(new MeshBasicNodeMaterial({
             color: color,
             wireframe: true,
             transparent: true,

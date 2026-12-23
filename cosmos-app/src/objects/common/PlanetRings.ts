@@ -1,8 +1,9 @@
 import * as THREE from 'three';
+import { texture as textureNode, uniform } from 'three/tsl';
 import { localLightUniforms, updateLocalLight } from '../../core/LocalLight';
 import { kmToUnits } from '../../core/PhysicalScale';
-import vertexShader from '../../shaders/rings/rings.vert.glsl?raw';
-import fragmentShader from '../../shaders/rings/rings.frag.glsl?raw';
+import { CustomMaterial } from '../../materials/CustomMaterial';
+import { planetRings } from '../../shaders/rings';
 
 export interface RingBand { fromKm: number; toKm: number; opacity: number }
 
@@ -40,20 +41,19 @@ export function bandProfile(innerKm: number, outerKm: number, color: THREE.Color
 }
 
 /** Sunlit rings in a planet's equatorial plane, shadowed by the planet itself. */
-export class PlanetRings extends THREE.Mesh<THREE.RingGeometry, THREE.ShaderMaterial> {
+export class PlanetRings extends THREE.Mesh<THREE.RingGeometry, CustomMaterial> {
     constructor(radius: number, flattening: number, rings: RingSystem) {
         const inner = kmToUnits(rings.innerKm), outer = kmToUnits(rings.outerKm);
         const light = localLightUniforms();
         // The straight edges of the mesh cut inside a circle; the shader trims the overlap.
         const geometry = new THREE.RingGeometry(inner * 0.99, outer * 1.002, 192, 1);
         geometry.rotateX(-Math.PI / 2);
-        super(geometry, new THREE.ShaderMaterial({
-            uniforms: {
-                ...light, uRadius: { value: radius }, uFlattening: { value: flattening }, uForward: { value: rings.forward ?? 0 },
-                uExtent: { value: new THREE.Vector2(inner / radius, outer / radius) }, uProfile: { value: rings.profile },
-                uTint: { value: rings.tint ? new THREE.Vector4(rings.tint.r, rings.tint.g, rings.tint.b, 1) : new THREE.Vector4() },
-            },
-            vertexShader, fragmentShader,
+        const uniforms = {
+            ...light, uRadius: uniform(radius), uFlattening: uniform(flattening), uForward: uniform(rings.forward ?? 0),
+            uExtent: uniform(new THREE.Vector2(inner / radius, outer / radius)), uProfile: textureNode(rings.profile),
+            uTint: uniform(rings.tint ? new THREE.Vector4(rings.tint.r, rings.tint.g, rings.tint.b, 1) : new THREE.Vector4()),
+        };
+        super(geometry, new CustomMaterial(uniforms, { fragment: planetRings(uniforms) }, {
             side: THREE.DoubleSide, transparent: true, depthWrite: false,
             blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
         }));

@@ -1,7 +1,10 @@
 import * as THREE from 'three';
+import { vec4 } from 'three/tsl';
+import { CubeRenderTarget } from 'three/webgpu';
 import { expect, it } from 'vitest';
 import { FrameProfiler, resourceEstimates } from '../core/Performance';
 import { disposeObject3D } from '../core/SceneLifecycle';
+import { CustomMaterial } from '../materials/CustomMaterial';
 
 it('bounds frame samples and resets the window after quality changes', () => {
     const profiler = new FrameProfiler();
@@ -16,14 +19,14 @@ it('counts shared geometry, shader textures and material textures once', () => {
     const geometry = new THREE.PlaneGeometry();
     const texture = new THREE.Texture({ width: 1024, height: 1024 });
     texture.generateMipmaps = false;
-    root.add(new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ map: texture })), new THREE.Mesh(geometry, new THREE.ShaderMaterial({ uniforms: { texture: { value: texture } } })));
+    root.add(new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ map: texture })), new THREE.Mesh(geometry, new CustomMaterial({ texture: { value: texture } }, { fragment: vec4(1) })));
     expect(resourceEstimates(root).estimatedTextureMiB).toBe(4);
     disposeObject3D(root);
 });
 
 it('includes all six faces of a point-light shadow target', () => {
     const root = new THREE.Group(); const light = new THREE.PointLight();
-    light.shadow.map = new THREE.WebGLCubeRenderTarget(512); root.add(light);
+    light.shadow.map = new CubeRenderTarget(512); root.add(light);
     expect(resourceEstimates(root).estimatedShadowMiB).toBe(12);
     disposeObject3D(root);
 });

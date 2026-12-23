@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { Renderer } from 'three/webgpu';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { expect, it, vi } from 'vitest';
 import { SceneAssets } from '../core/SceneAssets';
@@ -71,15 +72,17 @@ it('gives Arishem dedicated shadow-free lighting and keeps it out of the other s
             expect(scene.getObjectByName('ArishemKeyLight')).toBeUndefined();
             expect(scene.getObjectByName('ArishemAmbientLight')).toBeUndefined();
         }
-        const render = vi.fn();
-        const renderer = { info: { reset: vi.fn() }, clear: vi.fn(), render } as unknown as THREE.WebGLRenderer;
+        const cleared: boolean[] = [], render = vi.fn(() => { cleared.push(renderer.autoClear); });
+        const renderer = { autoClear: true, render } as unknown as Renderer;
         cosmic.visible = true;
         passes.render(renderer, camera, false, false);
-        expect(render.mock.calls.map(call => call[0])).toEqual([passes.interstellar, passes.cosmic]);
+        expect(render.mock.calls.map((call: unknown[]) => call[0])).toEqual([passes.interstellar, passes.cosmic]);
+        // Only the first pass may clear what the others draw.
+        expect(cleared).toEqual([true, false]);
         cosmic.visible = false;
         render.mockClear();
         passes.render(renderer, camera, false, false);
-        expect(render.mock.calls.map(call => call[0])).toEqual([passes.interstellar]);
+        expect(render.mock.calls.map((call: unknown[]) => call[0])).toEqual([passes.interstellar]);
         cosmic.update(0, camera, 1, 0);
         actor.updateWorldMatrix(true, true);
         expect(key.getWorldPosition(new THREE.Vector3()).z).toBeGreaterThan(key.target.getWorldPosition(new THREE.Vector3()).z);
