@@ -64,7 +64,7 @@ it('retries a failed binary file and ignores one that arrives after disposal', (
     assets.loadBuffer('/a.bin', received);
     assets.retryFailures();
     expect(requests).toHaveLength(1);
-    assets.manager.onError('/a.bin');
+    assets.manager.onError?.('/a.bin');
     assets.retryFailures();
     expect(requests).toHaveLength(2);
     requests[1].load(new ArrayBuffer(8));

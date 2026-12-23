@@ -159,7 +159,7 @@ export class Sky extends THREE.Group {
 
     /** One cube face per frame, so that slow graphics hardware does not stall. */
     private bakeFace(renderer: THREE.WebGLRenderer, bake: Bake): void {
-        const target = bake.camera.renderTarget;
+        const target = bake.camera.renderTarget as THREE.WebGLCubeRenderTarget;
         renderer.setRenderTarget(target, bake.face);
         renderer.render(bake.scene, bake.camera.children[bake.face] as THREE.PerspectiveCamera);
         renderer.setRenderTarget(null);
