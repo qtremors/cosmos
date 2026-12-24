@@ -23,14 +23,14 @@
 
 Open [cosmox.vercel.app](https://cosmox.vercel.app/) in a current browser. It uses WebGPU where available and WebGL 2 elsewhere.
 
-Use the radar to search for objects and travel directly to them. Open Settings to change the simulation date, time speed, graphics quality, and viewing aids. Start with Low quality on slower devices.
+Click a world or its name to travel there, or press `/` and type where to go. The bar at the bottom holds the date and the speed of time. Settings has graphics quality and viewing aids; start with Low quality on slower devices.
 
 ## Features
 
 - **Solar System:** Explore eight planets, five recognised dwarf planets, 21 moons, five comets that grow tails near the Sun, and representative asteroid and Kuiper belts at a consistent physical scale.
 - **Moments:** Jump to eclipses, comet returns and spacecraft visits from 1969 to 2061.
-- **Dated simulation:** Start at the current UTC date, choose another date, accelerate time, or pause. Object information includes astronomical facts and source links.
-- **Space flight:** Navigate with keyboard, mouse, gamepad, or touch controls. Select an object to fly there and orbit it, or return to the Solar System overview.
+- **Dated simulation:** Start at the current UTC date, choose another date, run time up to four years a second in either direction, or pause. Object information includes astronomical facts and source links.
+- **Space flight:** Navigate with keyboard, mouse, gamepad, or touch controls. Select an object to fly there and orbit it, skip the trip, or return to the Solar System overview.
 - **Fictional destinations:** Visit Quantumania, Arishem, Alien X, the black hole, and other easter eggs. Turn off Fictional extras for an astronomy-only view.
 - **Real sky:** 24,000 catalogued stars and the measured shape of the Milky Way.
 - **Visuals:** Custom shaders provide the Sun's surface and corona, Earth's day/night cycle, atmospheric glow, and a black hole that bends light around a volumetric disk.
@@ -42,6 +42,8 @@ The physical model combines planetary ephemerides with approximate moon and smal
 
 | Action | Keyboard / mouse | Gamepad |
 |---|---|---|
+| Visit a world | Click it or its name | |
+| Find a world / Moments | / or M | |
 | Move | W/A/S/D, R/F | Left stick |
 | Look / orbit selected object | Arrow keys or drag the view | Right stick |
 | Roll | Q/E | L1/R1 |
@@ -49,12 +51,15 @@ The physical model combines planetary ephemerides with approximate moon and smal
 | Zoom | Scroll wheel | D-pad up/down |
 | Next object | N | |
 | Top view | T | |
-| Unlock object | Escape | |
+| Leave object / close panel | Escape | |
+| Fly or leave the jet | J | |
+| Pause / slower / faster | Space / , / . | |
 | Toggle labels / HUD | L / H | |
-| Return to overview | Home or Settings → Reset view | |
+| Return to overview | Home or Help → See the whole Solar System | |
+| Help | ? | |
 | Navigate interface | Tab | |
 
-On touch devices, hold the flight, boost, roll, and zoom buttons, and drag the view to look. The object list also provides direct travel.
+On touch devices, tap a world to visit it, drag to look, and pinch to zoom. In free flight, hold the flight, boost, roll, and zoom buttons.
 
 ## Run locally
 

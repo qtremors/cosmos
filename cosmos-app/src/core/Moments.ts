@@ -35,3 +35,9 @@ export const MOMENTS: readonly Moment[] = [
     { id: 'solar-eclipse', title: 'Total solar eclipse', note: 'The Moon’s shadow crosses North Africa.', date: '2027-08-02T10:07:00Z', target: 'Earth', noon: true, speed: TIME_PRESETS.MIN_1 },
     { id: 'halley-2061', title: 'Halley’s Comet, 2061', note: 'Its next return.', date: '2061-08-10T00:00:00Z', target: 'Halley', wide: true },
 ];
+
+/** Moments whose title, place or date contains what was typed. */
+export function findMoments(query: string): Moment[] {
+    const wanted = query.trim().toLowerCase();
+    return MOMENTS.filter(({ title, target, date }) => `${title} ${target} ${date.slice(0, 10)}`.toLowerCase().includes(wanted));
+}

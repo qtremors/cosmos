@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { Renderer } from 'three/webgpu';
 import { disposeObject3D } from './SceneLifecycle';
 
 import { SurfaceMap, type MapInfo, type Picture, type PictureLoader } from './SurfaceMap';
@@ -18,6 +19,8 @@ export class SceneAssets {
     private readonly quiet = new THREE.LoadingManager();
     private maps = new Map<string, SurfaceMap>();
     private maxMapWidth = Infinity;
+    /** Pictures that have arrived and wait for their turn on the graphics card. */
+    private arrivals: { map: SurfaceMap; show: () => void }[] = [];
     private pendingNotification = false;
     private retryingTextures = new Set<string>();
     private buffers = new Map<string, (buffer: ArrayBuffer) => void>();
@@ -72,10 +75,22 @@ export class SceneAssets {
     loadMap(info: MapInfo): SurfaceMap {
         const existing = this.maps.get(info.url);
         if (existing) return existing;
-        const map = new SurfaceMap(info, this.loadPicture, this.maxMapWidth);
+        const map = new SurfaceMap(info, this.loadPicture, this.maxMapWidth, (arrived, show) => { this.arrivals.push({ map: arrived, show }); });
         map.texture.anisotropy = this.anisotropy;
         this.maps.set(info.url, map);
         return map;
+    }
+
+    /**
+     * Copy at most one arrived picture to the graphics card. Call once per frame: several at once, or one met by
+     * surprise while drawing, would hold up the picture. `wanted` can put off those that would interrupt a trip.
+     */
+    admitPicture(renderer: Pick<Renderer, 'initTexture'>, wanted: (map: SurfaceMap) => boolean = () => true): void {
+        const index = this.arrivals.findIndex(({ map }) => wanted(map));
+        if (index < 0) return;
+        const [{ map, show }] = this.arrivals.splice(index, 1);
+        show();
+        if (map.resident) renderer.initTexture(map.texture);
     }
 
     /** Decodes away from the main thread where the browser can, so that arriving pictures do not interrupt motion. */
@@ -174,6 +189,8 @@ export class SceneAssets {
         this.textures.forEach(texture => texture.dispose());
         this.textures.clear();
         this.maps.forEach(map => map.dispose());
+        // Their maps are gone, so these only close the pictures.
+        for (const { show } of this.arrivals.splice(0)) show();
         this.maps.clear();
     }
 }

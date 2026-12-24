@@ -3,18 +3,19 @@ import { CustomMaterial, type Uniforms } from '../materials/CustomMaterial';
 
 /**
  * Own exactly one RAF chain, including during React's Strict Mode replay. Screen refreshes that arrive
- * before the shortest frame has passed, in milliseconds, are left out.
+ * before the shortest frame has passed, in milliseconds, are left out. `update` receives the seconds since the last
+ * frame, first with interruptions cut short and then as they were.
  */
-export function startAnimationLoop(update: (delta: number) => void, shortestFrame: () => number = () => 0): () => void {
+export function startAnimationLoop(update: (delta: number, passed: number) => void, shortestFrame: () => number = () => 0): () => void {
     let stopped = false;
     let previous = performance.now();
     let frameId = 0;
     const frame = (now: number) => {
         if (stopped) return;
         if (now - previous < shortestFrame()) { frameId = requestAnimationFrame(frame); return; }
-        const delta = Math.min(Math.max((now - previous) / 1000, 0), 0.1);
+        const passed = Math.max((now - previous) / 1000, 0);
         previous = now;
-        if (!document.hidden) update(delta);
+        if (!document.hidden) update(Math.min(passed, 0.1), passed);
         if (!stopped) frameId = requestAnimationFrame(frame);
     };
     frameId = requestAnimationFrame(frame);

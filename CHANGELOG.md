@@ -2,11 +2,24 @@
 
 > **Project:** Cosmos
 >
-> **Version:** 0.1.5
+> **Version:** 0.1.6
 >
-> **Last Updated:** 2026-12-23
+> **Last Updated:** 2026-12-24
 
 ---
+
+## [0.1.6] - 2026-12-24
+
+- Travel smoothly between worlds: shaders and pictures of the destination are ready before the camera sets off, and a late frame no longer makes it jump.
+- Turn towards a destination first, then speed up and slow down gently, with lines of light in the empty middle of long trips. A banner names the destination and can skip the trip.
+- Visit a world by clicking or tapping it or its name, and pinch to zoom.
+- Replace the panels with a toolbar for Explore, Moments, the jet, Settings and Help, a time bar, and one card that shows where you are.
+- Search every world and Moment from one field, by keyboard too.
+- Show distance, orbit, light travel time and moons on the card of a world, with buttons to visit them.
+- Run time backwards, and at a week, month or year a second.
+- Hide names that would overlap a more important one.
+- Add keys for search, Moments, help, pause and the speed of time.
+- Place the card of a world at the foot of the view on phones, within reach of a thumb.
 
 ## [0.1.5] - 2026-12-23
 

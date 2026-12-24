@@ -73,9 +73,10 @@ try {
         await settle(page);
         measurements.push({ scenario: `travel-${area}-before`, errors: [...errors], ...(await read(page)) });
         const visit = async () => {
-            await page.getByRole('button', { name: 'Explore objects and settings' }).click();
+            await page.getByRole('button', { name: 'Settings', exact: true }).click();
             const fiction = page.getByRole('button', { name: 'Fictional extras', exact: true });
             if (await fiction.getAttribute('aria-pressed') === 'false') await fiction.click();
+            await page.getByRole('button', { name: 'Explore', exact: true }).click();
             await page.getByRole('button', { name: destination, exact: true }).click();
             await page.waitForFunction(count => {
                 const data = document.querySelector('[data-performance]')?.textContent;

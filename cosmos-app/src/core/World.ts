@@ -3,6 +3,7 @@ import { SceneAssets } from './SceneAssets';
 import { Cosmos } from './SDK';
 import { SystemManager, SystemId } from './SystemManager';
 import { EntityCategory, type EntityInfo } from './Entity';
+import { Streaks } from '../objects/common/Streaks';
 import { SystemRenderer } from './SystemRenderer';
 import { kmToUnits } from './PhysicalScale';
 import { installSolarOcclusion } from './SolarOcclusion';
@@ -270,15 +271,16 @@ export function createWorld(scene: THREE.Scene, assets: SceneAssets) {
     for (const entity of solarSystemEntities) if (!entity.isSystemProxy && isDetailed(entity.mesh)) entity.closest = cloudy.has(entity.label) ? 1.15 : 1.05;
     const detail = new WorldDetail(solarSystemEntities.filter(entity => !entity.isSystemProxy).map(entity => entity.mesh).filter(isDetailed));
     detail.glints.layers.set(1);
+    const streaks = new Streaks();
     const renderWorld = new SystemRenderer(scene,
         [sunLight, solarAmbient, sun, mercury, venus, earth, mars, jupiter, saturn, uranus, neptune, pluto, ...dwarfPlanets, belt, kuiperBelt, trojans, detail.glints, explorer, theKyln, solarHeliosphere, ...orbitPaths],
         [quantumania, quantumAmbient],
-        [ambientLight, sky, solarBeacon, alienX, blackHole], [cosmicEntity]);
+        [ambientLight, sky, solarBeacon, alienX, blackHole, streaks], [cosmicEntity]);
 
     const entities = [...solarSystemEntities, ...quantumaniaEntities, ...interstellarEntities];
     return {
         sun, sky, mercury, venus, earth, mars, jupiter, saturn, uranus, neptune, pluto,
         belt, kuiperBelt, trojans, dwarfPlanets, explorer, theKyln, solarHeliosphere, solarBeacon, quantumania, orbitPaths,
-        alienX, blackHole, cosmicEntity, detail, renderWorld, entities,
+        alienX, blackHole, cosmicEntity, detail, streaks, renderWorld, entities,
     };
 }

@@ -26,6 +26,8 @@ import { RadarBlips } from './RadarBlips';
 import { AdaptiveResolution } from './AdaptiveResolution';
 import { setDrawingSize } from './ScreenSize';
 import { Journey, type Destination, type Obstacle } from './Journey';
+import { Pace } from './Pace';
+import { Picker } from './Picking';
 import { detailUniform } from './Detail';
 import { LabelOcclusion } from './LabelOcclusion';
 import { OpeningView } from './OpeningView';
@@ -52,7 +54,6 @@ export interface SceneOptions extends SceneSettings {
     onJetStatus?: (status: JetStatus) => void;
     onJetFlight?: (state: JetFlightState) => void;
     onDate: (date: string) => void;
-    radarButton: HTMLButtonElement | null;
     onAssets: (status: AssetStatus) => void;
     onError: (error: string) => void;
     onEntities: (entities: EntityInfo[]) => void;
@@ -61,11 +62,24 @@ export interface SceneOptions extends SceneSettings {
     onNearest: (nearest: { name: string; distance: number } | null) => void;
     onSystem: (name: string) => void;
     onLock: (entity: EntityInfo | null) => void;
-    onCloseRadar: () => void;
+    /** Called often on a trip, and with null at its end. */
+    onTravel?: (trip: Trip | null) => void;
+    /** Put away open panels. Returns whether there were any. */
+    onClosePanels: () => boolean;
     onToggleLabels: () => void;
     onToggleHUD: () => void;
     onPerformance: (snapshot: PerformanceSnapshot) => void;
 }
+/** A trip under way. */
+export interface Trip { name: string; progress: number }
+/** Degrees by which the view widens between worlds, which makes speed felt. */
+const WIDENING = 9;
+
+/** A press this short, in milliseconds, that moves less than this many pixels, is a click. */
+const CLICK_TIME = 400, CLICK_SLACK = 6;
+/** Zoom speed that makes a world grow as far as two fingers have spread. */
+const PINCH = 75;
+
 /** How to look at a destination: with its surroundings, from the direction of the Sun, or from that of another world. */
 export interface View { wide?: boolean; noon?: boolean; from?: string }
 
@@ -96,7 +110,6 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
     cleanup.push(() => { disposed = true; });
     const cell = <T,>(current: T) => ({ current });
     const mountRef = cell(mount);
-    const radarButtonRef = cell(options.radarButton);
     const qualityRef = cell(options.quality);
     const showOrbitsRef = cell(options.showOrbits);
     const fictionRef = cell(options.fiction);
@@ -139,6 +152,10 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
     let jetEnabled = false;
     let opening: OpeningView | null = null;
     let journey: Journey | null = null;
+    /** What the present trip leads to: its name, and the worlds that come into view there. */
+    let heading: { name: string; worlds: THREE.Object3D[] } | null = null;
+    const pace = new Pace();
+    let tripReported = 0;
     let obstacles: Obstacle[] = [];
     const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
     const setJetEnabled = (enabled: boolean) => {
@@ -149,6 +166,7 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
         resetInput();
         if (enabled) {
             unlockCamera();
+            cameraRef.current.fov = Cosmos.CONTROLS.FOV_DEFAULT;
             jet.enter(cameraRef.current);
             void jet.load(assets);
         } else jet.leave(cameraRef.current);
@@ -160,24 +178,30 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
     };
     const { onAssets: setAssetStatus, onError: setSceneError, onEntities: setEntities,
         onSpeed: setCameraSpeed, onLockedInfo: setLockedInfo, onNearest: setNearestObject,
-        onSystem: setCurrentSystem, onLock: setLockedEntity, onCloseRadar: closeRadar } = options;
+        onSystem: setCurrentSystem, onLock: setLockedEntity, onClosePanels: closePanels } = options;
     /** Set off for a destination, or appear there at once when motion should be reduced. */
-    const depart = (camera: THREE.PerspectiveCamera, destination: Destination) => {
+    const depart = (camera: THREE.PerspectiveCamera, destination: Destination, name: string) => {
         camera.up.set(0, 1, 0);
+        heading = { name, worlds: destination.mesh ? detail.family(destination.mesh) : [] };
+        tripReported = 0;
+        pace.reset();
         journey = new Journey(camera, destination, obstacles.filter(({ mesh }) => mesh.visible), renderer.toneMappingExposure);
         if (!reducedMotion()) return;
         journey.finish(); journey.update(0); journey = null;
     };
     let pendingVisit: { entity: EntityInfo; view: View } | null = null;
+    /** Get a likely destination ready, so that a trip there can begin at once. */
+    const prepare = ({ mesh }: EntityInfo) => {
+        detail.prepare(detail.family(mesh));
+        warmUp.hurry(mesh);
+    };
     const lockOnTarget = (entity: EntityInfo, { wide = false, noon = false, from }: View = {}) => {
         pendingVisit = null;
         setJetEnabled(false);
         const { mesh, radius } = entity;
         const camera = cameraRef.current;
         if (!camera) return;
-        // Fetch what is needed there while on the way.
-        detail.prepare(mesh);
-        warmUp.hurry(mesh);
+        prepare(entity);
         if (mesh === alienX) void alienX.prepare();
         opening?.leave();
         resetInput();
@@ -197,10 +221,10 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
             phi: Math.asin(THREE.MathUtils.clamp(relative.y / distance, -1, 1)),
         };
         const lock = lockRef.current;
-        depart(camera, { mesh, offset: out => lockOffset(lock, out) });
+        depart(camera, { mesh, offset: out => lockOffset(lock, out) }, entity.label);
         lastCameraPos.current.copy(camera.position); setCameraSpeed(0);
         setLockedEntity(entity);
-        closeRadar();
+        closePanels();
         mountRef.current?.querySelector('canvas')?.focus();
     };
 
@@ -215,13 +239,8 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
         if (lockRef.current?.mesh) {
             lockRef.current.isTop = !lockRef.current.isTop;
         } else {
-            journey = null;
-            camera.position.set(0, 1000, 0);
-            camera.lookAt(0, 0, 0);
-            camera.rotation.z = 0;
-            camera.rotation.x = -Math.PI / 2;
-            camera.rotation.y = 0;
-            camera.updateProjectionMatrix();
+            // Not quite straight down, which leaves no doubt about which way is up.
+            depart(camera, { mesh: null, offset: out => out.set(0, 1000, 1) }, 'the view from above');
         }
     };
 
@@ -233,10 +252,10 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
         unlockCamera();
         resetInput();
         statsElapsed = movedFor = 0;
-        depart(camera, { mesh: null, offset: out => out.set(0, 500, 800) });
+        depart(camera, { mesh: null, offset: out => out.set(0, 500, 800) }, 'the Solar System');
         lastCameraPos.current.copy(camera.position);
         setCameraSpeed(0);
-        closeRadar();
+        closePanels();
         mount.querySelector('canvas')?.focus();
         profiler.reset();
     };
@@ -264,14 +283,14 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
         if (editing && !rangeFlightKey) return;
         if (e.code === 'Home') { e.preventDefault(); resetView(); return; }
         if (e.key === 'Escape') {
-            if (radarButtonRef.current?.getAttribute('aria-expanded') === 'true') closeRadar();
-            else if (jetEnabled) setJetEnabled(false);
+            if (closePanels()) return;
+            if (jetEnabled) setJetEnabled(false);
             else unlockCamera();
             return;
         }
         const inUI = target instanceof HTMLElement && target.closest('[data-ui]');
         // Buttons keep native Space/Enter activation; flight keys still work after panel clicks.
-        if (inUI && !rangeFlightKey && !flightKey && !['KeyJ', 'KeyH', 'KeyL'].includes(e.code)) return;
+        if (inUI && !rangeFlightKey && !flightKey && !['KeyJ', 'KeyH', 'KeyL', 'KeyN', 'KeyT'].includes(e.code)) return;
         if (e.code === 'KeyJ' && !e.repeat) { e.preventDefault(); setJetEnabled(!jetEnabled); return; }
         setKey(e.code, true, keyboardCodes);
         if (flightKey && !e.code.startsWith('Shift') && inUI && target instanceof HTMLButtonElement) renderer.domElement.focus();
@@ -369,10 +388,21 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
     const {
         sun, sky, mercury, venus, earth, mars, jupiter, saturn, uranus, neptune, pluto,
         belt, kuiperBelt, trojans, dwarfPlanets, explorer, theKyln, solarHeliosphere, solarBeacon, quantumania, orbitPaths,
-        alienX, blackHole, cosmicEntity, detail, renderWorld, entities,
+        alienX, blackHole, cosmicEntity, detail, streaks, renderWorld, entities,
     } = createWorld(scene, assets);
     scene.add(jet.scene);
-    const warmUp = new WarmUp(entities.map(({ mesh }) => mesh).filter(isDetailed), renderWorld.solar);
+    // The likeliest destinations come first, then what is met between them, and then smaller worlds.
+    const detailed = entities.filter(({ mesh }) => isDetailed(mesh)), planets = detailed.filter(({ category }) => category === EntityCategory.PLANET);
+    const comets = detailed.filter(({ category }) => category === EntityCategory.COMET), others = detailed.filter(entity => !planets.includes(entity) && !comets.includes(entity));
+    const lit = (scene: THREE.Scene, objects: THREE.Object3D[]) => objects.map(object => ({ object, scene }));
+    const meshes = (list: EntityInfo[]) => list.map(({ mesh }) => mesh);
+    const warmUp = new WarmUp([
+        ...lit(renderWorld.interstellar, [streaks]), ...lit(renderWorld.solar, [...meshes(planets), detail.glints, ...meshes(comets)]),
+        // Seen from the outer planets. Quantumania is only a beacon as yet.
+        ...lit(renderWorld.interstellar, [solarBeacon, blackHole]), ...lit(renderWorld.quantum, [quantumania]),
+        ...lit(renderWorld.solar, [sun, belt, kuiperBelt, trojans, solarHeliosphere, orbitPaths[0], explorer, theKyln, ...meshes(others)]),
+    ]);
+    detail.drawable = world => warmUp.isReady(world);
     const worlds = entities.filter(entity => entity.system === SystemId.SOLAR_SYSTEM && !entity.isSystemProxy && entity.category !== EntityCategory.EASTER_EGG && 'radius' in entity.mesh)
         .map(({ mesh }) => ({ mesh, radius: Number((mesh as THREE.Object3D & { radius: number }).radius) }));
     const labelOcclusion = new LabelOcclusion(scene, worlds);
@@ -397,7 +427,30 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
     camera.updateProjectionMatrix();
 
     let activePointer: number | null = null;
+    /** Fingers on the view. Two of them zoom. */
+    const fingers = new Map<number, { x: number; y: number }>();
+    let spread = 0;
+    const measureSpread = () => { const [a, b] = fingers.values(); return Math.hypot(a.x - b.x, a.y - b.y); };
+    /** Where a press began, while it may still turn out to be a click rather than a drag. Its time is the event's, as slow frames delay handlers. */
+    let pressed: { x: number; y: number; at: number } | null = null;
+    /** Where the pointer rests, and whether it has moved since the last look at what is there. */
+    const pointer = { x: 0, y: 0, inside: false, moved: false };
+    let pointedAt: EntityInfo | null = null;
+    const picker = new Picker();
+    const findEntity = (clientX: number, clientY: number): EntityInfo | null => {
+        const x = clientX - window.innerWidth / 2, y = window.innerHeight / 2 - clientY;
+        const named = showLabelsRef.current ? labelOcclusion.at(x, y) : null;
+        const pickable = entities.filter(({ mesh, isSystemProxy, system, category }) => mesh.visible && !isSystemProxy && 'radius' in mesh
+            && system === SystemId.SOLAR_SYSTEM && category !== EntityCategory.ASTEROID && (fictionRef.current || category !== EntityCategory.EASTER_EGG));
+        const found = named ? entities.find(({ mesh }) => mesh === named) : picker.pick(pickable, camera, x, y, window.innerHeight);
+        // The world being visited fills the view, so pressing it again would only get in the way of looking around.
+        return found && found.mesh !== lockRef.current?.mesh ? found : null;
+    };
     const handleMouseDown = (e: PointerEvent) => {
+        if (e.pointerType === 'touch') {
+            fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+            if (fingers.size === 2) { spread = measureSpread(); isDragging.current = false; pressed = null; }
+        }
         if (e.button === 0 && e.isPrimary) {
             e.preventDefault();
             renderer.domElement.focus();
@@ -405,18 +458,39 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
             renderer.domElement.setPointerCapture(e.pointerId);
             isDragging.current = true;
             opening?.hold();
-            // Dragging steers an arrival at a world; the overview has nothing to steer.
-            if (!lockRef.current) journey?.finish();
             lastMouse.current = { x: e.clientX, y: e.clientY };
+            pressed = { ...lastMouse.current, at: e.timeStamp };
         }
     };
 
-    const handleMouseUp = () => {
+    const handleMouseUp = (e: PointerEvent) => {
+        fingers.delete(e.pointerId);
+        if (e.type === 'pointerup' && pressed && e.pointerId === activePointer && e.timeStamp - pressed.at < CLICK_TIME && !jetEnabled) {
+            const entity = findEntity(e.clientX, e.clientY);
+            if (entity) lockOnTarget(entity);
+        }
+        pressed = null;
+        if (e.pointerId !== activePointer) return;
         isDragging.current = false;
         activePointer = null;
     };
 
+    const handlePointerLeave = () => { pointer.inside = false; pointer.moved = true; };
+
     const handleMouseMove = (e: PointerEvent) => {
+        if (e.pointerType !== 'touch') Object.assign(pointer, { x: e.clientX, y: e.clientY, inside: true, moved: true });
+        if (pressed && Math.hypot(e.clientX - pressed.x, e.clientY - pressed.y) > CLICK_SLACK) pressed = null;
+        const finger = fingers.get(e.pointerId);
+        if (finger) {
+            finger.x = e.clientX; finger.y = e.clientY;
+            if (fingers.size === 2) {
+                const now = measureSpread();
+                // As far as the fingers have spread, the world grows.
+                if (spread > 0 && now > 0) zoomVelocity.current -= Math.log(now / spread) * PINCH;
+                spread = now;
+                return;
+            }
+        }
         if (!isDragging.current || e.pointerId !== activePointer) return;
         const dx = e.clientX - lastMouse.current.x;
         const dy = e.clientY - lastMouse.current.y;
@@ -435,7 +509,9 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
     renderer.domElement.addEventListener('pointercancel', handleMouseUp);
     renderer.domElement.addEventListener('lostpointercapture', handleMouseUp);
     renderer.domElement.addEventListener('pointermove', handleMouseMove);
+    renderer.domElement.addEventListener('pointerleave', handlePointerLeave);
     cleanup.push(() => {
+        renderer.domElement.removeEventListener('pointerleave', handlePointerLeave);
         renderer.domElement.removeEventListener('pointerdown', handleMouseDown);
         renderer.domElement.removeEventListener('pointerup', handleMouseUp);
         renderer.domElement.removeEventListener('pointercancel', handleMouseUp);
@@ -478,12 +554,13 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
         if (jetEnabled) void jet.load(assets);
     };
     if (options.jetEnabled) setJetEnabled(true);
-    const stopAnimation = startAnimationLoop(delta => {
+    const stopAnimation = startAnimationLoop((delta, passed) => {
         const frameStart = performance.now();
         const wallDelta = Math.max(0, (frameStart - lastWallUpdate.current) / 1000);
         lastWallUpdate.current = frameStart;
         const animationDelta = isPausedRef.current ? 0 : delta;
         elapsedTime += animationDelta;
+        const tripDelta = pace.step(passed);
         statsElapsed += wallDelta;
         movedFor += delta;
         if (appliedQuality !== qualityRef.current) {
@@ -644,7 +721,10 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
             camera.position.copy(referencePosition); camera.quaternion.copy(referenceRotation);
             journey = null;
         }
-        journey?.update(Math.min(wallDelta, 0.25));
+        journey?.update(tripDelta, !lockRef.current || detail.isReady(lockRef.current.mesh) && warmUp.isReady(lockRef.current.mesh));
+        streaks.position.copy(camera.position);
+        streaks.update(journey?.emptiness ?? 0, delta);
+        if (!jetEnabled) camera.fov = Cosmos.CONTROLS.FOV_DEFAULT + WIDENING * streaks.shown;
         // Auto-Unlock on Move
         if (isMoving && lockRef.current) {
             unlockCamera();
@@ -653,15 +733,23 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
         const pixelRatio = renderer.getPixelRatio();
         // A window in the background is paced on purpose, so its frames say nothing about speed.
         if (!adaptiveRef.current) resolution.reset();
-        else if (document.hasFocus()) resolution.record(wallDelta * 1000);
+        // Sharpness that changed on a trip would show, and what a trip costs says little about the view at its end.
+        else if (document.hasFocus() && !journey) resolution.record(wallDelta * 1000);
         else resolution.interrupt();
         setDrawingSize(window.innerHeight * pixelRatio * resolution.scale, pixelRatio * resolution.scale);
-        detail.update(camera, wallDelta);
+        const onTheWay = journey && !journey.departing ? heading?.worlds ?? null : null;
+        assets.admitPicture(renderer, map => !onTheWay || onTheWay.some(world => isDetailed(world) && world.parts.maps.includes(map)));
+        detail.update(camera, wallDelta, onTheWay);
 
         renderer.toneMappingExposure = sceneExposure(camera.position, entitiesRef.current, lockedEntity ?? null, showSolarSystem, autoExposureRef.current);
         // Adjust to the light of the next world on the way, not all at once.
         if (journey) renderer.toneMappingExposure = journey.exposure * (renderer.toneMappingExposure / journey.exposure) ** journey.progress;
         if (journey?.done) journey = null;
+        if (!journey && heading) { heading = null; options.onTravel?.(null); }
+        if (journey && heading && (tripReported -= wallDelta) <= 0) {
+            tripReported = 0.1;
+            options.onTravel?.({ name: heading.name, progress: journey.progress });
+        }
         // Keep the visibility aid stable as exposure compensates for weaker sunlight.
         const fill = darkSideFillRef.current / renderer.toneMappingExposure;
         renderWorld.fill.intensity = fill;
@@ -673,8 +761,9 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
         if (sky.prepare(renderer)) blackHole.refreshSky();
         blackHole.captureSky(renderer, renderWorld.interstellar, camera);
         post.begin(renderer, resolution.scale);
-        warmUp.update(renderer, camera, wallDelta, !journey && !jetEnabled && !isMoving && (!opening || opening.settled) && Math.abs(zoomVelocity.current) < 0.01);
+        warmUp.update(renderer, camera, wallDelta, !journey && !jetEnabled && !isMoving && Math.abs(zoomVelocity.current) < 0.01, detail.held);
         renderWorld.render(renderer, camera, showSolarSystem, showQuantumania);
+        warmUp.afterDrawing();
         // The jet is lit for legibility at any exposure, so it is drawn over the finished frame.
         // Nothing comes between it and its chase camera.
         if (jetEnabled) post.drawOver(renderer, jet.scene, camera);
@@ -682,12 +771,28 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
 
         // Toggle labels visibility
         if (labelRendererRef.current) {
-            const display = showLabelsRef.current ? 'block' : 'none', { style } = labelRendererRef.current.domElement;
+            // Names fade out between worlds, where they would only race across the view.
+            const faded = streaks.shown > 0.6, display = showLabelsRef.current && !faded ? 'block' : 'none', opacity = String(Math.round((1 - streaks.shown / 0.6) * 20) / 20);
+            const { style } = labelRendererRef.current.domElement;
             if (style.display !== display) style.display = display;
+            if (!faded && style.opacity !== opacity) style.opacity = opacity;
         }
-        if (showLabelsRef.current) {
-            labelOcclusion.update(camera);
+        if (showLabelsRef.current && streaks.shown <= 0.6) {
+            labelOcclusion.update(camera, window.innerWidth, window.innerHeight, lockRef.current?.mesh ?? null);
             labelRenderer.render(scene, camera);
+        }
+
+        // Tell what a click would visit. Worlds move by themselves, but looking again only when the pointer does is enough.
+        if (pointer.moved && !isDragging.current) {
+            pointer.moved = false;
+            const entity = pointer.inside && !jetEnabled && !journey ? findEntity(pointer.x, pointer.y) : null;
+            if (entity !== pointedAt) {
+                pointedAt = entity;
+                renderer.domElement.style.cursor = entity ? 'pointer' : '';
+                renderer.domElement.title = entity ? `Visit ${entity.label}` : '';
+                labelOcclusion.highlight(entity?.mesh ?? null);
+                if (entity) prepare(entity);
+            }
         }
 
         // STATS HUD UPDATE (throttled to avoid excessive re-renders)
@@ -820,6 +925,10 @@ function initializeSceneController(mount: HTMLDivElement, options: SceneOptions,
     return {
         dispose,
         lock: lockOnTarget,
+        /** Call when a visit seems likely, for example when a world is pointed at in a list. */
+        prepare: (entity: EntityInfo) => { if (!journey && !jetEnabled) prepare(entity); },
+        /** End the present trip at its destination. */
+        skipTrip: () => { journey?.finish(); },
         /** Go to a date in seconds, and visit a world where it is once the next frame has moved it there. */
         visit: (entity: EntityInfo, date: number, view: View) => { simTime = date; pendingVisit = { entity, view }; },
         unlock: unlockCamera,

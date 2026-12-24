@@ -16,6 +16,8 @@ class FakeRenderer {
     setSize() {}
     setPixelRatio() {}
     setRenderTarget() {}
+    initTexture() {}
+    depth = false;
     setClearColor() {}
     getPixelRatio() { return 1; }
     getDrawingBufferSize(size: THREE.Vector2) { return size.set(64, 32); }
@@ -43,9 +45,9 @@ beforeEach(() => {
     mount = document.createElement('div'); document.body.append(mount);
     options = {
         quality: 'low', showLabels: true, timeScale: 1, paused: false, darkSideFill: 0.15, diagnostics: false,
-        epoch: Date.parse('2026-10-20') / 1000, showOrbits: true, fiction: true, autoExposure: true, adaptive: false, radarButton: null,
+        epoch: Date.parse('2026-10-20') / 1000, showOrbits: true, fiction: true, autoExposure: true, adaptive: false,
         onDate: vi.fn(), onAssets: vi.fn(), onError: vi.fn(), onEntities: vi.fn(), onSpeed: vi.fn(), onLockedInfo: vi.fn(),
-        onNearest: vi.fn(), onSystem: vi.fn(), onLock: vi.fn(), onCloseRadar: vi.fn(), onToggleLabels: vi.fn(), onToggleHUD: vi.fn(), onPerformance: vi.fn(),
+        onNearest: vi.fn(), onSystem: vi.fn(), onLock: vi.fn(), onClosePanels: vi.fn(() => false), onToggleLabels: vi.fn(), onToggleHUD: vi.fn(), onPerformance: vi.fn(),
     };
 });
 afterEach(() => { controller?.dispose(); controller = undefined; mount.remove(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
@@ -102,7 +104,7 @@ it('sets the date of a visit and arrives where the world is on that day', async 
 
 it('hands over in mid-flight when a movement key is pressed', async () => {
     const { start, gap } = await startLocked('Mars');
-    for (let i = 0; i < 150; i++) step();
+    for (let i = 0; i < 240; i++) step();
     const before = probe.camera!.position.clone();
     expect(before.distanceTo(start)).toBeGreaterThan(0.1);
     controller!.key('KeyS', true); step(); controller!.key('KeyS', false);
@@ -110,6 +112,53 @@ it('hands over in mid-flight when a movement key is pressed', async () => {
     expect(probe.camera!.position.distanceTo(before)).toBeLessThan(1e-6);
     for (let i = 0; i < 300; i++) step();
     expect(gap()).toBeGreaterThan(100);
+});
+
+it('reports a trip while it lasts, and can skip to its end', async () => {
+    options.onTravel = vi.fn();
+    const { gap } = await startLocked('Neptune');
+    for (let i = 0; i < 100; i++) step();
+    const trip = vi.mocked(options.onTravel).mock.lastCall![0]!;
+    expect(trip).toMatchObject({ name: 'Neptune' });
+    expect(gap()).toBeGreaterThan(100);
+    controller!.skipTrip(); step();
+    expect(gap()).toBeCloseTo(3, 1);
+    expect(options.onTravel).toHaveBeenLastCalledWith(null);
+});
+
+it('visits a world that is clicked, but not one that a drag ends on', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    const { world } = await startLocked('Jupiter');
+    controller!.lock(world, { wide: true });
+    for (let i = 0; i < 5; i++) step();
+    const inView = ({ mesh }: { mesh: THREE.Object3D }) => { const at = mesh.getWorldPosition(new THREE.Vector3()).project(probe.camera!); return Math.abs(at.x) < 0.9 && Math.abs(at.y) < 0.9 && Math.abs(at.z) < 1; };
+    const moon = vi.mocked(options.onEntities).mock.lastCall![0].find(entity => entity.mesh.parent === world.mesh && inView(entity))!;
+    const place = moon.mesh.getWorldPosition(new THREE.Vector3()).project(probe.camera!);
+    const canvas = mount.querySelector('canvas')!; canvas.setPointerCapture = vi.fn();
+    const x = (place.x + 1) / 2 * window.innerWidth, y = (1 - place.y) / 2 * window.innerHeight;
+    const pointer = (type: string, clientX: number, clientY: number) => canvas.dispatchEvent(Object.assign(new MouseEvent(type, { clientX, clientY, button: 0, bubbles: true }), { pointerId: 1, isPrimary: true, pointerType: 'mouse' }));
+    pointer('pointermove', x, y); step();
+    expect(canvas.title).toBe(`Visit ${moon.label}`);
+    pointer('pointerdown', x - 60, y); pointer('pointermove', x, y); pointer('pointerup', x, y);
+    expect(options.onLock).toHaveBeenLastCalledWith(world);
+    // The drag has turned the view, so look again.
+    step();
+    const now = moon.mesh.getWorldPosition(new THREE.Vector3()).project(probe.camera!), nowX = (now.x + 1) / 2 * window.innerWidth, nowY = (1 - now.y) / 2 * window.innerHeight;
+    pointer('pointerdown', nowX, nowY); pointer('pointerup', nowX, nowY);
+    expect(options.onLock).toHaveBeenLastCalledWith(moon);
+});
+
+it('moves closer as two fingers spread', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    const { gap } = await startLocked('Saturn'), canvas = mount.querySelector('canvas')!; canvas.setPointerCapture = vi.fn();
+    const finger = (type: string, pointerId: number, clientX: number) => canvas.dispatchEvent(Object.assign(new MouseEvent(type, { clientX, button: 0, bubbles: true }), { pointerId, isPrimary: pointerId === 1, pointerType: 'touch' }));
+    controller!.lock(vi.mocked(options.onEntities).mock.lastCall![0].find(entity => entity.label === 'Saturn')!, { wide: true });
+    for (let i = 0; i < 5; i++) step();
+    const before = gap();
+    finger('pointerdown', 1, 100); finger('pointerdown', 2, 200); finger('pointermove', 2, 250);
+    for (let i = 0; i < 200; i++) step();
+    // Half as far apart again brings the surface half as near again.
+    expect((gap() - 1) / (before - 1)).toBeCloseTo(1 / 1.5, 1);
 });
 
 it('arrives at once when motion should be reduced', async () => {

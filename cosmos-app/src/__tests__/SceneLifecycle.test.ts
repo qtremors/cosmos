@@ -39,9 +39,9 @@ describe('animation ownership', () => {
         const stop = startAnimationLoop(update, () => shortest);
         const run = (now: number) => { const [id, callback] = [...frames.entries()][0]; frames.delete(id); callback(now); };
         run(16); expect(update).not.toHaveBeenCalled();
-        run(33); expect(update).toHaveBeenLastCalledWith(0.033);
+        run(33); expect(update).toHaveBeenLastCalledWith(0.033, 0.033);
         shortest = 0;
-        run(49); expect(update).toHaveBeenLastCalledWith(0.016);
+        run(49); expect(update).toHaveBeenLastCalledWith(0.016, 0.016);
         expect(update).toHaveBeenCalledTimes(2);
         stop();
     });
@@ -56,13 +56,13 @@ describe('animation ownership', () => {
             callback(now);
         };
         run(5000);
-        expect(update).toHaveBeenLastCalledWith(0.1);
+        expect(update).toHaveBeenLastCalledWith(0.1, expect.closeTo(5));
         vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
         run(6000);
         expect(update).toHaveBeenCalledTimes(1);
         vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
         run(6016);
-        expect(update).toHaveBeenLastCalledWith(0.016);
+        expect(update).toHaveBeenLastCalledWith(0.016, 0.016);
         stop();
     });
 });

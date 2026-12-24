@@ -133,6 +133,15 @@ describe('surface maps', () => {
         assets.setMapDetail(2048, 1);
         assets.loadMap(MAPS.EARTH).need(); assets.loadMap(MAPS.MOON).need();
         await vi.waitFor(() => expect(made).toHaveBeenCalledTimes(2));
+        const uploads: THREE.Texture[] = [], renderer = { initTexture: (map: THREE.Texture) => { uploads.push(map); } }, [day, luna] = [MAPS.EARTH, MAPS.MOON].map(info => assets.loadMap(info));
+        await settle();
+        // One at a time, and only what is wanted right now.
+        expect([day.resident, luna.resident]).toEqual([false, false]);
+        assets.admitPicture(renderer, map => map === luna);
+        assets.admitPicture(renderer, map => map === luna);
+        expect([uploads, day.settled, luna.settled]).toEqual([[luna.texture], false, true]);
+        assets.admitPicture(renderer);
+        expect(uploads).toEqual([luna.texture, day.texture]);
         const [earth, moon] = made.mock.calls as unknown as [Blob, ImageBitmapOptions][];
         expect(earth[1]).toMatchObject({ resizeWidth: 2048, imageOrientation: 'flipY' });
         expect(moon[1]).not.toHaveProperty('resizeWidth');
@@ -142,8 +151,12 @@ describe('surface maps', () => {
         vi.stubGlobal('fetch', vi.fn(async () => ({ blob: async () => new Blob() })));
         assets.retryFailures();
         await vi.waitFor(() => expect(changes).toHaveBeenLastCalledWith(expect.objectContaining({ failed: [] })));
+        assets.admitPicture(renderer);
         expect(mars.resident).toBe(true);
-        assets.dispose();
+        // A picture still waiting for its turn is closed, not leaked.
+        const venus = assets.loadMap(MAPS.VENUS); venus.need(); await settle();
+        const waiting = await made.mock.results[made.mock.results.length - 1].value as ImageBitmap;
+        await vi.waitFor(() => { assets.dispose(); expect(waiting.close).toHaveBeenCalled(); });
     });
 });
 
@@ -177,6 +190,40 @@ describe('glints', () => {
         expect(look(900).shape).toBe(true);
         expect(look(10)).toEqual({ shape: true, glints: 0 });
         expect(need).toHaveBeenCalled();
+        // On a trip elsewhere it is passed without fetching anything.
+        need.mockClear();
+        detail.update(camera, 0.016, []);
+        expect(need).not.toHaveBeenCalled();
+        detail.update(camera, 0.016, detail.family(mars));
+        expect(need).toHaveBeenCalled();
+        expect(detail.family(mars)).toEqual(worlds);
+        // The planet that a moon circles belongs to the view as well.
+        expect(detail.family(worlds[worlds.length - 1])).toContain(mars);
+        disposeObject3D(mars); disposeObject3D(detail.glints); assets.dispose();
+    });
+
+    it('stays a point of light until its shaders are ready, unless it is too large to miss', () => {
+        setDrawingSize(1000, 1);
+        const assets = new SceneAssets(), mars = new Mars(assets), camera = new THREE.PerspectiveCamera(45), detail = new WorldDetail([mars]);
+        vi.spyOn(SurfaceMap.prototype, 'need').mockImplementation(() => {});
+        mars.position.set(1.5 * UNITS_PER_AU, 0, 0);
+        let ready = false;
+        detail.drawable = () => ready;
+        const look = (radii: number, heading: THREE.Object3D[] | null = null) => {
+            camera.position.set(mars.position.x - mars.radius * radii, 0, 0);
+            detail.update(camera, 0.016, heading);
+            return [mars.parts.spheres[0].mesh.material.visible, detail.glints.geometry.instanceCount, detail.held.length];
+        };
+        expect(look(100_000)).toEqual([false, 1, 0]);
+        expect(look(100)).toEqual([false, 1, 1]);
+        // Passed closely on a trip, it still must not stop the picture.
+        expect(look(10, [])).toEqual([false, 1, 1]);
+        ready = true;
+        expect(look(100)).toEqual([true, 0, 0]);
+        ready = false;
+        expect(look(10)).toEqual([true, 0, 0]);
+        // Once drawn it is ready, whoever prepared it.
+        expect(look(100, [])).toEqual([true, 0, 0]);
         disposeObject3D(mars); disposeObject3D(detail.glints); assets.dispose();
     });
 });

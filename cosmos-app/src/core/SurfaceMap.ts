@@ -29,6 +29,8 @@ export const MAPS = {
 
 export type Picture = ImageBitmap | HTMLImageElement;
 export type PictureLoader = (map: MapInfo, maxWidth: number) => Promise<Picture>;
+/** Decides when an arrived picture is shown, by calling `show`. Copying one to the graphics card takes a moment. */
+export type Admission = (map: SurfaceMap, show: () => void) => void;
 
 /** Below this radius in pixels a world is indistinguishable from its average colour. */
 const NEEDED = 4;
@@ -50,12 +52,14 @@ export class SurfaceMap {
     private request = 0;
     private unneededFor = 0;
 
-    constructor(readonly info: MapInfo, private readonly load: PictureLoader, private maxWidth = Infinity) {
+    constructor(readonly info: MapInfo, private readonly load: PictureLoader, private maxWidth = Infinity, private readonly admission: Admission = (_map, show) => show()) {
         this.texture.colorSpace = info.colorSpace ?? THREE.SRGBColorSpace;
         this.show(flat(info.average));
     }
 
     get resident(): boolean { return this.state === 'ready'; }
+    /** Whether there is nothing more to wait for, be it because the picture is here or because it could not load. */
+    get settled(): boolean { return this.state === 'ready' || this.state === 'failed'; }
 
     /** Report how large the map's world is on screen, once per frame. */
     follow(pixels: number, delta: number): void {
@@ -88,9 +92,11 @@ export class SurfaceMap {
         if (before !== 'ready') this.state = 'loading';
         try {
             const picture = await this.load(this.info, this.maxWidth);
-            if (request !== this.request) { if ('close' in picture) picture.close(); return; }
-            this.state = 'ready';
-            this.show(picture);
+            this.admission(this, () => {
+                if (request !== this.request) { if ('close' in picture) picture.close(); return; }
+                this.state = 'ready';
+                this.show(picture);
+            });
         } catch { if (request === this.request && before !== 'ready') this.state = 'failed'; }
     }
 

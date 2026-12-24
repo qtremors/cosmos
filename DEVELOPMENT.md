@@ -2,7 +2,7 @@
 
 > Setup, architecture, implementation conventions, and verification guidance.
 
-**Version:** 0.1.5 | **Last Updated:** 2026-12-23
+**Version:** 0.1.6 | **Last Updated:** 2026-12-24
 
 ## Table of Contents
 
@@ -90,7 +90,11 @@ React owns interface state. Three.js owns the scene graph, animation loop, input
 | `Entity.ts` / `SystemManager.ts` | Define entity metadata and identify the active destination |
 | `WorldDetail.ts` | Choose each world's geometry, picture or point of light from its size on screen |
 | `WarmUp.ts` | Compile the shaders of worlds before they are first drawn |
-| `Moments.ts` | List the dates and places that the Moments section offers |
+| `Pace.ts` | Turn uneven frame times into steps that look even |
+| `LabelOcclusion.ts` / `Picking.ts` | Choose which names show, and find the world under the pointer |
+| `Store.ts` / `Telemetry.ts` | Carry live figures to the interface without rendering all of it |
+| `Destinations.ts` / `Format.ts` | Search and group worlds, and write quantities |
+| `Moments.ts` | List the dates and places that the Moments panel offers |
 | `AdaptiveResolution.ts` | Trade drawing resolution for smooth motion |
 | `Performance.ts` | Collect bounded timing samples and resource estimates |
 
@@ -101,6 +105,24 @@ The controller removes listeners and invalidates asset owners before disposal. C
 Solar, Quantumania, interstellar objects, and Arishem render in separate scene passes with shared depth. Arishem owns ambient, key, fill, and scale-adjusted accent lights. Three.js layers control visibility; separate scene light collections isolate illumination.
 
 Vite separates the React interface, scene runtime, Three core, Three renderer, and deferred GLTF loader into chunks. The interface can render before the scene runtime loads.
+
+### Interface
+
+The toolbar opens one panel at a time (`Panel.tsx`), which takes the focus and gives it back. `TimeBar.tsx` holds date and speed, and a single card at the right shows the visited world (`WorldCard.tsx`) or the flight (`FlightCard.tsx`). On phones the world card moves to the foot of the view.
+
+Values that change several times a second live in the stores of `Telemetry.ts`. Read them with `useStore` in the smallest component that shows them; keeping them in `App` state would render the whole interface at that rate.
+
+### Travel
+
+`Journey.ts` turns the camera to the destination, waits there for up to 1.5 seconds while `WarmUp` or a picture is not ready, and then sets off. Work that can stall a frame belongs before departure:
+
+- Compile a shader with the depth setting that it is drawn with. The canvas has no depth buffer and the scene's render target has, so `WarmUp` sets `renderer.depth` around `compileAsync`. WebGPU otherwise builds every pipeline again at first sight.
+- A driver may finish a shader only when it is first drawn. `WarmUp` shows each compiled world for one frame.
+- A trip prepares the shaders of its destination only. A world that is met before it is ready stays a point of light (`WorldDetail.held`), and is next in line once the view rests.
+- `SceneAssets.admitPicture` uploads one picture per frame. On a trip, only the destination, its moons and its planet load pictures.
+- `AdaptiveResolution` keeps its size until arrival, because a resize stalls too.
+
+`Pace.ts` keeps a late frame from becoming a leap: a step is at most half as long again as recent frames usually are. Only when stalls keep coming does it make up their time, spread over the frames that follow. `Streaks.ts` draws lines of light in the empty middle of long trips, where nothing else shows movement.
 
 ### Graphics interfaces
 
@@ -137,7 +159,7 @@ Decorative motion takes its clock from the controller's `elapsedTime`, which sto
 - `SphereDetail.ts` picks one of five spheres, from 16 to 256 segments. Below half a pixel the sphere is not drawn. It hides the material and not the mesh, because labels and moons hang from the mesh.
 - `SurfaceMap.ts` loads a picture from a radius of 4 pixels, and releases it after 20 seconds below 1.5 pixels. Until then the world has the picture's average colour. Add new pictures to its `MAPS` table.
 - `Glints.ts` draws a world without a shape as a point of light, with a magnitude from its size, albedo, phase and distances.
-- `WarmUp.ts` compiles one world at a time while the camera rests, and a chosen destination at once. A new world that implements `DetailedWorld` is included.
+- `WarmUp.ts` compiles one world at a time while the camera rests, and a chosen destination at once. A new world that implements `DetailedWorld` is included; list other objects in `SceneController.ts`.
 
 A new world takes part by having `parts` that list its spheres, maps and other meshes.
 

@@ -22,70 +22,83 @@ test('Strict Mode owns one animation loop and radar survives HUD toggles', async
     const count = await radar.count();
     const loops = await page.evaluate(() => [...(window as Window & { __pendingFrames: Map<number, string> }).__pendingFrames.values()].filter(name => name === 'frame').length);
     expect(loops).toBe(1);
-    await expect(page.locator('.stats-hud-value').first()).toHaveText('0 km/s');
+    await expect(page.locator('.flight-speed .value')).toHaveText('0 km/s');
     await page.keyboard.press('h');
-    await expect(page.locator('.hud-layer')).toBeHidden();
+    await expect(page.locator('.hud')).toBeHidden();
     await page.keyboard.press('h');
-    await expect(page.locator('.hud-layer')).toBeVisible();
+    await expect(page.locator('.hud')).toBeVisible();
     await expect(radar).toHaveCount(count);
     expect(errors).toEqual([]);
 });
 
 test('keyboard navigation and search do not teleport the camera', async ({ page }) => {
     await page.goto('/');
-    await page.getByRole('button', { name: 'Explore objects and settings' }).click();
-    await expect(page.getByRole('button', { name: 'Close objects and settings' })).toBeFocused();
-    await page.keyboard.press('Tab');
+    await page.getByRole('button', { name: 'Explore', exact: true }).click();
     const search = page.getByRole('searchbox', { name: 'Find an object' });
     await expect(search).toBeFocused();
     await search.fill('earth');
     await expect(page.getByRole('button', { name: 'Earth', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Mars', exact: true })).toHaveCount(0);
-    await expect(page.locator('.stats-hud-title')).toHaveText('🚀 Free Flight');
+    await expect(page.locator('#flight-title')).toHaveText('Free flight');
     await page.getByRole('button', { name: 'Earth', exact: true }).click();
-    await expect(page.locator('.stats-hud-title')).toHaveText('Locked: Earth');
+    await expect(page.locator('#world-title')).toHaveText('Earth');
     await expect(page.locator('canvas')).toBeFocused();
     await page.keyboard.press('Escape');
-    await expect(page.locator('.stats-hud-title')).toHaveText('🚀 Free Flight');
+    await expect(page.locator('#flight-title')).toHaveText('Free flight');
 });
 
 test('quality selection persists without rebuilding the scene', async ({ page }) => {
     await page.goto('/');
-    await page.getByRole('button', { name: 'Explore objects and settings' }).click();
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
     const canvas = await page.locator('canvas').elementHandle();
     await page.getByRole('button', { name: 'Low', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Low', exact: true })).toHaveAttribute('aria-pressed', 'true');
     await expect.poll(() => page.evaluate(() => localStorage.getItem('cosmos-quality'))).toBe('low');
     expect(await canvas?.evaluate(node => node.isConnected)).toBe(true);
     await page.reload();
-    await page.getByRole('button', { name: 'Explore objects and settings' }).click();
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Low', exact: true })).toHaveAttribute('aria-pressed', 'true');
 });
 
-test('mobile panels fit the viewport and settings remain reachable', async ({ page }) => {
+test('mobile panels fit the viewport, and a visited world stays within reach', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/');
-    await page.getByRole('button', { name: 'Explore objects and settings' }).click();
-    for (const selector of ['.navigation-panels', '.radar-panel', '.settings-panel-inline']) {
-        const bounds = await page.locator(selector).boundingBox();
-        expect(bounds).not.toBeNull();
-        expect(bounds!.x).toBeGreaterThanOrEqual(0);
-        expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(390);
+    const box = async (selector: string) => {
+        await expect(page.locator(selector)).toBeVisible();
+        const bounds = (await page.locator(selector).boundingBox())!;
+        expect(bounds.x).toBeGreaterThanOrEqual(0);
+        expect(bounds.x + bounds.width).toBeLessThanOrEqual(390);
+        return bounds;
+    };
+    const explore = page.getByRole('button', { name: 'Explore', exact: true }), settings = page.getByRole('button', { name: 'Settings', exact: true });
+    const time = await box('.time-bar'), tools = await box('.toolbar'), pad = await box('.touch-controls');
+    expect(time.y + time.height).toBeLessThanOrEqual(844);
+    expect(pad.y + pad.height).toBeLessThanOrEqual(time.y);
+    for (const [button, panel] of [[explore, '#explore-panel'], [settings, '#settings-panel']] as const) {
+        await button.click();
+        const bounds = await box(panel);
+        expect(bounds.y).toBeGreaterThanOrEqual(tools.y + tools.height);
+        expect(bounds.y + bounds.height).toBeLessThanOrEqual(time.y);
     }
     await page.getByRole('button', { name: 'Low', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Low', exact: true })).toHaveAttribute('aria-pressed', 'true');
-    await page.getByRole('button', { name: 'Close objects and settings' }).click();
-    await expect(page.getByRole('button', { name: 'Explore objects and settings' })).toBeFocused();
-    await page.getByRole('button', { name: 'Explore objects and settings' }).click();
+    await page.getByRole('button', { name: 'Performance measurements', exact: true }).scrollIntoViewIfNeeded();
+    await expect(page.getByRole('button', { name: 'Performance measurements', exact: true })).toBeInViewport();
+    await page.getByRole('button', { name: 'Close settings', exact: true }).click();
+    await expect(settings).toBeFocused();
+    await explore.click();
     await page.getByRole('button', { name: 'Earth', exact: true }).click();
-    await expect(page.locator('.object-info')).toHaveCount(0);
-    await page.getByRole('button', { name: 'Object information', exact: true }).click();
-    await expect(page.locator('.object-info')).toContainText('Source: NASA Science');
-    const infoBounds = (await page.locator('.object-info').boundingBox())!;
-    const flightBounds = (await page.getByRole('button', { name: 'Fly forward', exact: true }).boundingBox())!;
-    expect(infoBounds.y + infoBounds.height).toBeLessThanOrEqual(flightBounds.y);
-    await page.getByRole('button', { name: 'Close object information', exact: true }).click();
-    await expect(page.getByRole('button', { name: 'Object information', exact: true })).toBeVisible();
+    await expect(page.locator('#world-details')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Show details', exact: true }).click();
+    await page.getByText('How accurate is this?').click();
+    await expect(page.locator('#world-details')).toContainText('Source: NASA Science');
+    const card = await box('.world-card');
+    expect(card.y).toBeGreaterThan(844 * 0.3);
+    expect(card.y + card.height).toBeLessThanOrEqual(time.y);
+    await page.getByRole('button', { name: 'Hide details', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Fly forward', exact: true })).toBeHidden();
+    await page.getByRole('button', { name: 'Leave', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Fly forward', exact: true })).toBeVisible();
 });
 
 test('texture failures have a visible retry path', async ({ page }) => {
@@ -111,7 +124,7 @@ test('pictures of worlds load on the way there, and no sooner', async ({ page })
     for (const world of ['mars', 'jupiter', 'neptune', 'mercury', 'alienx', 'Pluto']) expect(pictures.join(' ')).not.toContain(world);
     expect(await measured('triangles')).toBeLessThan(110_000);
 
-    await page.getByRole('button', { name: 'Explore objects and settings' }).click();
+    await page.getByRole('button', { name: 'Explore', exact: true }).click();
     await page.locator('.object-item .name').getByText('Mars', { exact: true }).click();
     await expect.poll(() => pictures).toContain('2k_mars.jpg');
     expect(pictures.join(' ')).not.toContain('jupiter');
@@ -123,13 +136,13 @@ test('adaptive resolution can be switched off and stays off', async ({ page }) =
     await page.goto('/?profile=1');
     const scale = async () => Number(JSON.parse(await page.locator('[data-performance]').textContent() ?? '{}').resolutionScale);
     await expect(page.locator('[data-performance]')).toBeAttached({ timeout: 20_000 });
-    await page.getByRole('button', { name: 'Explore objects and settings' }).click();
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
     const setting = page.getByRole('button', { name: 'Adaptive resolution' });
     await expect(setting).toHaveAttribute('aria-pressed', 'true');
     await setting.click();
     await expect.poll(scale).toBe(1);
     await page.reload();
-    await page.getByRole('button', { name: 'Explore objects and settings' }).click();
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await expect(setting).toHaveAttribute('aria-pressed', 'false');
 });
 
@@ -141,8 +154,9 @@ test('distant cosmic models are deferred and all Quantumania models load on sele
     await page.goto('/?profile=1');
     await expect(page.locator('.asset-status')).toHaveCount(0);
     expect(models).toEqual([]);
-    await page.getByRole('button', { name: 'Explore objects and settings' }).click();
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Fictional extras', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await page.getByRole('button', { name: 'Explore', exact: true }).click();
     for (const name of ['Arishem (Cosmic Entity)', 'Explorer', 'The Kyln', 'Alien X', 'Black Hole']) await expect(page.getByRole('button', { name, exact: true })).toBeAttached();
     await page.getByRole('button', { name: 'Quantumania', exact: true }).click();
     await expect.poll(() => models.some(url => url.endsWith('/Cube.glb'))).toBe(true);
@@ -158,9 +172,9 @@ test('losing focus clears a movement key even without keyup', async ({ page }) =
     await page.goto('/');
     await page.locator('canvas').focus();
     await page.keyboard.down('w');
-    await expect.poll(() => page.locator('.stats-hud-value').first().innerText()).not.toBe('0 km/s');
+    await expect.poll(() => page.locator('.flight-speed .value').innerText()).not.toBe('0 km/s');
     await page.evaluate(() => window.dispatchEvent(new Event('blur')));
-    await expect(page.locator('.stats-hud-value').first()).toHaveText('0 km/s');
+    await expect(page.locator('.flight-speed .value')).toHaveText('0 km/s');
     await page.keyboard.up('w');
 });
 
@@ -169,10 +183,11 @@ test('black-hole top view compiles at low shader quality', async ({ page }) => {
     page.on('pageerror', error => errors.push(error.message));
     page.on('console', message => { if (message.type() === 'error' && /THREE|WebGPU|WebGL|WGSL/.test(message.text())) errors.push(message.text()); });
     await page.goto('/');
-    await page.getByRole('button', { name: 'Explore objects and settings' }).click();
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('button', { name: 'Low', exact: true }).click();
+    await page.getByRole('button', { name: 'Explore', exact: true }).click();
     await page.getByRole('button', { name: 'Black Hole', exact: true }).click();
-    await expect(page.locator('.stats-hud-title')).toHaveText('Locked: Black Hole');
+    await expect(page.locator('#world-title')).toHaveText('Black Hole');
     await page.keyboard.press('t');
     await expect(page.locator('canvas')).toBeVisible();
     expect(errors).toEqual([]);
@@ -180,14 +195,15 @@ test('black-hole top view compiles at low shader quality', async ({ page }) => {
 
 test('moons show their parent reference and sourced physical facts', async ({ page }) => {
     await page.goto('/');
-    await page.getByRole('button', { name: 'Explore objects and settings' }).click();
+    await page.getByRole('button', { name: 'Explore', exact: true }).click();
     for (const name of ['Io', 'Ganymede', 'Callisto', 'Enceladus']) await expect(page.getByRole('button', { name, exact: true })).toBeAttached();
     await page.getByRole('button', { name: 'Moon', exact: true }).click();
-    await expect(page.locator('.stats-hud-title')).toHaveText('Locked: Moon');
-    await expect(page.locator('.stats-hud')).toContainText('From Earth:');
-    await expect(page.locator('.object-info')).toContainText('27.32 Earth days');
+    await expect(page.locator('#world-title')).toHaveText('Moon');
+    await expect(page.locator('.world-card')).toContainText('From Earth');
+    await expect(page.locator('.world-card')).toContainText('27.3 days');
+    await page.getByText('How accurate is this?').click();
     await expect(page.getByRole('link', { name: 'Source: NASA Science' })).toHaveAttribute('href', 'https://science.nasa.gov/moon/');
-    await expect(page.locator('.stats-hud')).not.toContainText('From Sun:');
+    await expect(page.locator('.world-card')).not.toContainText('From Sun');
 });
 
 test('touch flight releases on pointer cancellation and zoom is available', async ({ page }) => {
@@ -197,10 +213,10 @@ test('touch flight releases on pointer cancellation and zoom is available', asyn
     await expect(forward).toBeVisible();
     await page.mouse.move((await forward.boundingBox())!.x + 10, (await forward.boundingBox())!.y + 10);
     await page.mouse.down();
-    await expect.poll(() => page.locator('.stats-hud-value').first().innerText()).not.toBe('0 km/s');
+    await expect.poll(() => page.locator('.flight-speed .value').innerText()).not.toBe('0 km/s');
     await forward.dispatchEvent('pointercancel', { pointerId: 1 });
     await page.mouse.up();
-    await expect(page.locator('.stats-hud-value').first()).toHaveText('0 km/s');
+    await expect(page.locator('.flight-speed .value')).toHaveText('0 km/s');
     const zoom = page.getByRole('button', { name: 'Zoom in', exact: true });
     await expect(zoom).toBeVisible();
     const positionBeforeZoom = JSON.parse((await page.locator('[data-performance]').textContent())!).cameraPosition;
@@ -216,9 +232,8 @@ test('touch flight releases on pointer cancellation and zoom is available', asyn
 test('pause freezes scene time while camera flight remains available', async ({ page }) => {
     await page.goto('/?profile=1');
     await expect(page.locator('[data-performance]')).toBeAttached();
-    await page.getByRole('button', { name: 'Explore objects and settings' }).click();
-    await page.getByRole('button', { name: '⏸ Pause', exact: true }).click();
-    await page.getByRole('button', { name: 'Close objects and settings' }).click();
+    await page.getByRole('button', { name: 'Pause', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
     const profile = () => page.locator('[data-performance]').textContent().then(text => JSON.parse(text!));
     await expect.poll(async () => (await profile()).samples).toBeGreaterThan(20);
     // The readout is renewed only now and then. The next one may have been measured before the pause, but not the one after it.
@@ -272,17 +287,20 @@ test('separate render passes isolate solar light from quantum materials', async 
 test('scientific view includes added real bodies and keeps a tiny moon in physical scale across date changes', async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem('cosmos-quality', 'low'));
     await page.goto('/?profile=1');
-    await page.getByRole('button', { name: 'Explore objects and settings' }).click();
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('button', { name: 'Fictional extras', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Fictional extras', exact: true })).toHaveAttribute('aria-pressed', 'false');
+    await page.getByRole('button', { name: 'Explore', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Quantumania', exact: true })).toHaveCount(0);
     for (const name of ['Phobos', 'Deimos', 'Rhea', 'Iapetus', 'Titania', 'Triton', 'Ceres', 'Eris', 'Haumea', 'Makemake', 'Halley', 'Kuiper Belt']) {
         await expect(page.getByRole('button', { name, exact: true })).toBeAttached();
     }
-    await page.getByRole('button', { name: '⏸ Pause', exact: true }).click();
+    await page.getByRole('button', { name: 'Pause', exact: true }).click();
+    await page.getByRole('button', { name: 'Date and speed', exact: true }).click();
     await page.getByLabel('Simulation date UTC').fill('2026-10-08T00:00');
+    await page.getByRole('button', { name: 'Explore', exact: true }).click();
     await page.getByRole('button', { name: 'Phobos', exact: true }).click();
-    await expect(page.locator('.simulation-date')).toContainText('2026-10-08 00:00:00');
+    await expect(page.locator('.simulation-date')).toContainText('8 Oct 2026 00:00:00');
     const distance = async () => {
         const data = JSON.parse((await page.locator('[data-performance]').textContent())!);
         if (!data.lockedTargetPosition) return Infinity;
@@ -291,12 +309,13 @@ test('scientific view includes added real bodies and keeps a tiny moon in physic
     await expect.poll(distance).toBeGreaterThan(25);
     await expect.poll(distance).toBeLessThan(50);
     await expect.poll(async () => JSON.parse((await page.locator('[data-performance]').textContent())!).cameraNear).toBeLessThan(0.000001);
-    await page.getByRole('button', { name: 'Explore objects and settings' }).click();
+    await page.getByRole('button', { name: 'Date and speed', exact: true }).click();
     await page.getByLabel('Simulation date UTC').fill('2026-10-10T00:00');
-    await page.getByRole('button', { name: 'Close objects and settings' }).click();
-    await expect(page.locator('.simulation-date')).toContainText('2026-10-10 00:00:00');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.time-panel')).toHaveCount(0);
+    await expect(page.locator('.simulation-date')).toContainText('10 Oct 2026 00:00:00');
     await expect.poll(distance).toBeLessThan(50);
-    await expect(page.locator('.stats-hud')).toContainText('From Mars:');
+    await expect(page.locator('.world-card')).toContainText('From Mars');
 });
 
 test('accelerated ephemeris keeps the camera close to Earth and viewing aids can be disabled', async ({ page }) => {
@@ -305,10 +324,12 @@ test('accelerated ephemeris keeps the camera close to Earth and viewing aids can
     page.on('console', message => { if (message.type() === 'error' && /THREE|WebGPU|WebGL|WGSL/.test(message.text())) errors.push(message.text()); });
     await page.addInitScript(() => localStorage.setItem('cosmos-quality', 'low'));
     await page.goto('/?profile=1');
-    await page.getByRole('button', { name: 'Explore objects and settings' }).click();
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('button', { name: 'Orbit guides', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Orbit guides', exact: true })).toHaveAttribute('aria-pressed', 'false');
-    await page.getByRole('button', { name: '1 Day/s', exact: true }).click();
+    await page.getByRole('button', { name: 'Date and speed', exact: true }).click();
+    await page.getByRole('button', { name: '1 day/s', exact: true }).click();
+    await page.getByRole('button', { name: 'Explore', exact: true }).click();
     await page.getByRole('button', { name: 'Earth', exact: true }).click();
     const read = async () => JSON.parse((await page.locator('[data-performance]').textContent())!);
     await expect.poll(async () => (await read()).lockedTargetPosition).not.toBeNull();
@@ -324,14 +345,14 @@ test('accelerated ephemeris keeps the camera close to Earth and viewing aids can
     await expect.poll(async () => (await read()).simulationTime).toBeGreaterThan(arrived.simulationTime + 86400);
     expect(await distanceKm()).toBeGreaterThan(18000);
     expect(await distanceKm()).toBeLessThan(21000);
-    await page.getByRole('button', { name: 'Explore objects and settings' }).click();
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('button', { name: 'Automatic exposure', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Automatic exposure', exact: true })).toHaveAttribute('aria-pressed', 'false');
-    await page.getByRole('button', { name: 'Close objects and settings' }).click();
+    await page.getByRole('button', { name: 'Close settings', exact: true }).click();
     await page.getByRole('button', { name: 'Close performance', exact: true }).click();
     await page.keyboard.press('l');
     await page.keyboard.press('h');
-    await expect(page.locator('.hud-layer')).toBeHidden();
+    await expect(page.locator('.hud')).toBeHidden();
     expect(errors).toEqual([]);
 });
 
@@ -344,9 +365,9 @@ test('Arishem remains discoverable by default and loads its actual model system 
     page.on('request', request => { if (request.url().endsWith('.glb')) models.push(request.url()); });
     await page.addInitScript(() => localStorage.setItem('cosmos-quality', 'low'));
     await page.goto('/?profile=1');
-    await page.getByRole('button', { name: 'Explore objects and settings' }).click();
+    await page.getByRole('button', { name: 'Explore', exact: true }).click();
     await page.getByRole('button', { name: 'Arishem (Cosmic Entity)', exact: true }).click();
-    await expect(page.locator('.stats-hud-title')).toHaveText('Locked: Arishem (Cosmic Entity)');
+    await expect(page.locator('#world-title')).toHaveText('Arishem (Cosmic Entity)');
     await expect.poll(async () => {
         const text = await page.locator('[data-performance]').textContent();
         return text ? JSON.parse(text).residentModels : 0;
@@ -366,9 +387,9 @@ test('selecting a world flies there, and reduced motion skips the flight', async
     };
     const visitMars = async () => {
         await page.goto('/?profile=1');
-        await page.getByRole('button', { name: 'Explore objects and settings' }).click();
+        await page.getByRole('button', { name: 'Explore', exact: true }).click();
         await page.getByRole('button', { name: 'Mars', exact: true }).click();
-        await expect(page.locator('.stats-hud-title')).toHaveText('Locked: Mars');
+        await expect(page.locator('#world-title')).toHaveText('Mars');
         await expect.poll(gap).not.toBe(Infinity);
     };
     await visitMars();
@@ -385,11 +406,11 @@ test('a Moment sets the date and visits its world, and a comet offers a close an
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.addInitScript(() => localStorage.setItem('cosmos-quality', 'low'));
     await page.goto('/?profile=1');
-    await page.getByRole('button', { name: 'Explore objects and settings' }).click();
+    await page.getByRole('button', { name: 'Explore', exact: true }).click();
     await page.getByRole('searchbox', { name: 'Find an object' }).fill('1997');
     await page.getByRole('button', { name: /Great Comet Hale-Bopp/ }).click();
-    await expect(page.locator('.simulation-date')).toContainText('1997-04-01');
-    await expect(page.locator('.stats-hud-title')).toHaveText('Locked: Hale-Bopp');
+    await expect(page.locator('.simulation-date')).toContainText('1 Apr 1997');
+    await expect(page.locator('#world-title')).toHaveText('Hale-Bopp');
     const distanceAu = async () => {
         const data = JSON.parse((await page.locator('[data-performance]').textContent())!);
         if (!data.lockedTargetPosition) return NaN;
@@ -401,4 +422,34 @@ test('a Moment sets the date and visits its world, and a comet offers a close an
     await page.getByRole('button', { name: 'Whole comet', exact: true }).click();
     await expect.poll(distanceAu).toBeGreaterThan(0.1);
     expect(errors).toEqual([]);
+});
+
+test('a trip names its destination, can be skipped, and a click on a name sets off on the next', async ({ page }) => {
+    await page.addInitScript(() => {
+        localStorage.setItem('cosmos-quality', 'low');
+        localStorage.setItem('cosmos-preferences', JSON.stringify({ version: 1, epoch: Date.parse('2026-10-08') / 1000 }));
+    });
+    await page.goto('/');
+    await expect(page.locator('canvas').first()).toBeVisible();
+    await page.keyboard.press('/');
+    await page.getByRole('searchbox', { name: 'Find an object' }).fill('satu');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#world-title')).toHaveText('Saturn');
+    await expect(page.locator('.trip')).toContainText('Travelling to Saturn');
+    await page.getByRole('button', { name: 'Skip', exact: true }).click();
+    await expect(page.locator('.trip')).toHaveCount(0);
+    await expect(page.locator('.view-distance')).toContainText(/4\d\d,\d{3} km/);
+    // Pause, so that nothing drifts away while the pointer is on its way.
+    await page.keyboard.press(' ');
+    // A name in view that no panel covers.
+    const target = await page.waitForFunction(() => {
+        for (const label of document.querySelectorAll<HTMLElement>('.label')) {
+            const { x, y, width, height } = label.getBoundingClientRect(), centre = { x: x + width / 2, y: y + height / 2 };
+            if (width && label.textContent !== 'Saturn' && document.elementFromPoint(centre.x, centre.y) instanceof HTMLCanvasElement) return { name: label.textContent!, ...centre };
+        }
+        return null;
+    }).then(handle => handle.jsonValue());
+    await page.mouse.click(target!.x, target!.y);
+    await expect(page.locator('#world-title')).toHaveText(target!.name);
+    await expect(page.locator('.trip')).toContainText(`Travelling to ${target!.name}`);
 });

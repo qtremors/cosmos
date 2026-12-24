@@ -33,11 +33,10 @@ function HoldButton({ code, label, name, onKey }: { code: string; label: string;
 
 export function TouchControls({ onKey, hidden, jet = false }: Props) {
     useEffect(() => { if (hidden) BUTTONS.forEach(([code]) => onKey(code, false)); }, [hidden, onKey]);
-    return <div className="touch-controls" data-ui hidden={hidden} role="group" aria-label="Touch flight controls">
+    return <div className="panel touch-controls" data-ui hidden={hidden} role="group" aria-label="Touch flight controls">
         {BUTTONS.map(([code, label, name]) => {
             const [text, title] = jet ? JET_LABELS[code] ?? [label, name] : [label, name];
             return <HoldButton key={code} code={code} label={text} name={title} onKey={onKey} />;
         })}
-        <span>{jet ? 'Boost adds speed · release holds · Brake returns to cruise; press again to stop' : 'Boost adds speed · release holds · Back slows to cruise · drag to look'}</span>
     </div>;
 }
